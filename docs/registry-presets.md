@@ -51,35 +51,36 @@ registered function forms.
 ## What coverage means
 
 Registration covers the spellings matched by an operation's grammar; optional
-clauses or other variants may require recovery. Generic quoted operations need
-no preset. Dialect types and attributes generally retain balanced payloads as
-opaque values.
+clauses or other variants may fall back to recovery. Generic quoted operations
+need no preset, and dialect types and attributes generally keep balanced
+payloads as opaque values.
 
-Some presets cover broad groups of operations: StableHLO includes elementwise
+Coverage varies widely across presets. StableHLO includes elementwise
 operations, typed signatures, and region-bearing forms such as `reduce`, `sort`,
 and `while`; SCF includes structured regions and loop header bindings; Linalg
-includes structured and generated named operations. Other presets cover a small
-subset. For example, `wasmssa` registers only `wasmssa.return` beyond core.
+includes structured and generated named operations. Smaller presets cover only
+a few forms: `wasmssa`, for instance, registers only `wasmssa.return` beyond
+core.
 
-Common limits affect how you can use these presets:
+A few practical limits apply across presets:
 
 - Compact signatures that infer operand or result types may require recovery.
   A printed container or operand type cannot safely be treated as a result type.
 - Positional modifiers, mixed static/dynamic indices, and dictionaries after
-  regions or type trailers may fall outside the registered grammar. For example,
-  several Arith operations accept their default form but recover variants with
+  regions or type trailers may fall outside the registered grammar. Several
+  Arith operations accept their default form while recovering variants with
   positional overflow, exact, or fast-math modifiers.
 - Unsupported custom forms use best-effort recovery. Inspect parsing and
   lowering diagnostics before relying on semantic structure or editing output.
-- Compact StableHLO reductions using `applies` retain their explicit textual
+- Compact StableHLO reductions using `applies` keep their explicit textual
   structure without synthesizing an implicit reducer body. Dot dimension pairs
-  retain both sides in attribute projection and print generically as nested
-  arrays. These are structural representations of the custom clauses.
+  keep both sides in attribute projection and print generically as nested
+  arrays.
 
-Presets provide structural support. Full dialect verification, type inference,
-execution, target checks, and serialization are outside their scope. StableHLO
-support does not include VHLO or portable-artifact compatibility.
+Presets provide structural support only. Full dialect verification, type
+inference, execution, target checks, and serialization are out of scope, and
+StableHLO support does not include VHLO or portable-artifact compatibility.
 
-The preset definitions were checked against LLVM 22.1.0, except StableHLO,
-which was checked against StableHLO 1.20.1. Preset names are unversioned and track
+Preset definitions were checked against LLVM 22.1.0, except StableHLO, which
+was checked against StableHLO 1.20.1. Preset names are unversioned and track
 Zirium releases; they do not claim complete coverage of those upstream versions.

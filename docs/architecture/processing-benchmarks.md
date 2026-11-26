@@ -52,10 +52,10 @@ The probe reports mixed fresh-table construction timing (Python call plus Rust
 payload and Python table construction), Python allocation during that snapshot,
 reused-table access, wrapper traversal, and native aggregation. The Python
 harness cannot isolate Rust-only payload time; the mixed boundary is reported
-explicitly rather than presented as a Rust-only measurement. It intentionally adds no bulk API: the
-existing packed columns and query scalars cover the measured workload while
-preserving immutable snapshots and stale-handle checks.
-Output also records `python`, `platform`, and `build_profile`. Set
+explicitly rather than presented as a Rust-only measurement. Packed columns and
+query scalars cover the measured workload without a separate bulk API, while
+preserving immutable snapshots and stale-handle checks. Output also records
+`python`, `platform`, and `build_profile`. Set
 `ZIRIUM_BUILD_PROFILE=debug` or `release` when invoking the matching extension
 build; otherwise the profile is reported as `unknown` rather than inferred.
 
@@ -159,9 +159,9 @@ allocation spread was zero bytes in both three-run samples.
 | Loop | 314,680 B | 17,654,968 B | 56.105x | 35,937 B | 282,785 B | 7.869x | 19.519 ms (1.040 ms spread) | 0.464 ms (0.055 ms spread) |
 | Unreachable | 314,680 B | 17,654,968 B | 56.105x | 31,537 B | 246,129 B | 7.804x | 26.336 ms (0.630 ms spread) | 0.437 ms (0.031 ms spread) |
 
-The 8x block increase now produces less than 8x peak growth for every shape in
-this sample, rather than about 56x. These numbers describe this machine and
-fixture; re-run the benchmark for capacity decisions.
+With the compact index, an 8x block increase produces less than 8x peak growth
+for every shape in this sample, rather than about 56x. These numbers describe
+this machine and fixture; re-run the benchmark for capacity decisions.
 
 ## Edit transactions
 
@@ -256,7 +256,7 @@ The retained string, type, and attribute indexes reduced the distinct 4,000-valu
 cases by 18.6x, 47.8x, and 66.6x respectively. Their 1,000-to-4,000 distinct
 ratios were 4.1x after indexing, while the measured repeated cases did not
 regress. Index keys increase allocation for distinct values: the corresponding
-linear-scan peaks at 4,000 values were 165 KB, 6.75 MB, and 9.22 MB. The existing
+linear-scan peaks at 4,000 values were 165 KB, 6.75 MB, and 9.22 MB. The arena
 vectors remain the storage and output-order authority; hash maps are used only
 to find the first equal vector index and are never iterated for output.
 
@@ -370,7 +370,7 @@ on hybrid retention and valid source mappings; see [output contracts](../getting
 
 ## Process RSS
 
-RSS mode reads an existing file in separate children for source loading, parsing,
+RSS mode reads an input file in separate children for source loading, parsing,
 and hybrid best-effort lowering. This isolates measurements from earlier
 high-water marks and fixture generation.
 
@@ -437,8 +437,8 @@ python3 python/benchmarks/selection_printing_benchmark.py \
   --retention-rss --retention-constants 100000 --retention-runs 7
 ```
 
-On macOS 26.6.2 arm64 with Python 3.14.6 and 10 logical CPUs, the 100,000
-constant fixture was 3,677,791 bytes. At commit `1efe1fdd`, the scalar workload
+On macOS 26.6.2 arm64 with Python 3.14.6 and 10 logical CPUs, the 100,000-constant
+fixture was 3,677,791 bytes. At commit `1efe1fdd`, the scalar workload
 emitted 7 bytes in 336.361 ms median (13.011 ms spread) at 181.859 MiB median
 peak RSS (0.094 MiB spread). The large JSONL workload emitted 3,977,924 bytes in
 771.403 ms median (48.821 ms spread) at 199.859 MiB median peak RSS (2.188 MiB
@@ -456,7 +456,7 @@ prototype did not reduce the scalar workload's process peak because parsing and
 lowering remained the high-water stage, while safely admitting more programs
 would require proving that every statement and nested stage cannot edit or emit
 an operation selection. Selection, edit, recovery, and source-preserving paths
-therefore continue to use `Hybrid`.
+therefore use `Hybrid`.
 
 For evaluator-only and generated-graph checks, see [query profiling](query-profiling.md).
 For production-shaped inputs, see the [compiler-input stress benchmark](stress-instance-benchmark.md).

@@ -44,7 +44,7 @@ and [CLI examples](cli-examples.md) for executable examples.
 - Strict lowering and structural validation are distinct from semantic
   verification. Zirium does not provide full dialect verification, type
   inference, target validation, or execution.
-- Bytecode, ODS/TableGen loading, VHLO and StableHLO portable artifacts are not
+- Bytecode, ODS/TableGen loading, VHLO, and StableHLO portable artifacts are not
   supported. Presets do not promise every upstream operation or assembly form.
 - Queries preserve source order and duplicates unless a stage says otherwise.
   Traversal of calls and references uses only registered structural semantics.

@@ -20,32 +20,31 @@ handles (operations, blocks, and values) belong to that document, while Rust
 ## Transaction and output consequences
 
 Rust `Document::edit` and Python `document.edit()` work on a private copy and
-publish changes only after validation succeeds. Failed or abandoned edits do
-not partially update the document. Python commands are buffered until the
+publish changes only after validation succeeds, so a failed or abandoned edit
+never partially updates the document. Python commands stay buffered until the
 context exits normally. Identity-bearing values, operations, and insertion
 blocks must belong to the edited document; stale and foreign handles are
 rejected. Rust `TypeSpec` and `AttributeSpec` are arena-independent and may
-describe fresh valid spellings; Python wrapper specs require same-document
-wrappers where they carry identity.
+describe fresh valid spellings, whereas Python wrapper specs require
+same-document wrappers wherever they carry identity.
 
-Insertion and erasure are structural edits that clear retained source, CST,
-syntax mappings, and dirty sets. Consequently, a Hybrid document that has
-successfully undergone either operation transitions to semantic-only state;
-`preserving_bytes`/`write_preserving` fail with the “hybrid document” error.
-Use canonical output for the edited semantic document, or retain a separate
-`ParsedFile` if byte-for-byte original bytes are needed. A failed or abandoned
-transaction leaves the original Hybrid retention and preserving output
-unchanged. Attribute edits on a Hybrid document can still use preserving
-output. Span/comment ownership for newly inserted or surviving text is future
-work and is outside this API's scope.
+Insertion and erasure clear the retained source, CST, syntax mappings, and
+dirty sets. After either operation commits, a hybrid document becomes
+semantic-only, and `preserving_bytes` / `write_preserving` fail with the
+"hybrid document" error. Use canonical output for the edited semantic document,
+or keep a separate `ParsedFile` if you need the original input bytes. A failed
+or abandoned transaction leaves hybrid retention and preserving output intact,
+and attribute edits on a hybrid document keep preserving output available. Span
+and comment ownership for inserted or surviving text is outside this API's
+scope.
 
-The CLI's `set_attr` and `remove_attr` commands edit selected operations and
-emit a complete document with `do ...; emit`; they do not construct or
-rearrange IR. See the [CLI tag example](cli-examples.md#tag-selected-operations)
-and the [CLI remove-attribute example](cli-examples.md#remove-a-tag-while-reading-standard-input).
+The CLI's `set_attr` and `remove_attr` stages edit selected operations and emit
+a complete document with `do ...; emit`; they do not construct or rearrange IR.
+See the [CLI tag example](cli-examples.md#tag-selected-operations) and the
+[CLI remove-attribute example](cli-examples.md#remove-a-tag-while-reading-standard-input).
 Each edit stage commits atomically, all emissions across statements and inputs
-are buffered, and stdout remains empty if a later query, evaluation, or
-printing step fails.
+are buffered, and stdout stays empty if a later query, evaluation, or printing
+step fails.
 
-The [Python erasure test](../python/tests/test_editing.py) shows a concrete
-regionless erase and the stale-handle error after commit.
+The [Python erasure test](../python/tests/test_editing.py) demonstrates a
+regionless erase and the resulting stale-handle error after commit.

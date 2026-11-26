@@ -36,15 +36,15 @@ input paths beginning with a dash.
 
 ## Shared patterns and predicates
 
-Run the shared-language report against the existing small MLIR fixture:
+Run the shared-language report against the small MLIR fixture:
 
 ```sh
 zirium -f examples/cli/shared-predicates.zirql examples/cli/subtree-cost.mlir
 ```
 
 The program destructures a list binding and tuple generators, compares common
-`for/in/if` and alternate `pipe/where` comprehensions, then filters the tuples
-with a named predicate. For a native ancestor query, use:
+`for`/`in`/`if` and alternate `pipe`/`where` comprehensions, and filters the
+tuples with a named predicate. For a native ancestor query, use:
 
 ```sh
 zirium 'filter(op("example.left"))
@@ -52,7 +52,8 @@ zirium 'filter(op("example.left"))
   | names' examples/cli/subtree-cost.mlir
 ```
 
-This prints `example.root`. The root predicate receives each candidate ancestor.
+This prints `example.root`; the `root` predicate receives each candidate
+ancestor.
 
 ## Troubleshoot source errors
 
@@ -74,7 +75,7 @@ UTF-8 bytes are shown as `�`, each invalid byte occupies one column, tabs
 advance to four-column stops, CR in CRLF is omitted, and an error at end of file
 gets a marker at the corresponding empty or final line. Source lines longer
 than 120 display columns are clipped around the marker and marked with `…`.
-The original byte ranges remain attached to parser and lowering diagnostics.
+The original byte ranges stay attached to parser and lowering diagnostics.
 As with other failures before delivery, stdout stays empty.
 
 Every CLI evaluation provides `{document}` as the supplied input path, or
@@ -85,9 +86,9 @@ zirium 'print("# {document}"); names | tally | markdown' first.mlir second.mlir
 ```
 
 For machine-readable multi-file output, `--jsonl` writes one compact record
-per emitted result with `document` and `result` fields. JSON results remain JSON
+per emitted result with `document` and `result` fields. JSON results stay JSON
 values; text and selected MLIR are strings. Records keep input and statement
-order, and stdout remains empty if any input or emission fails. `--ndjson` is an
+order, and stdout stays empty if any input or emission fails. `--ndjson` is an
 alias for `--jsonl`:
 
 ```sh
@@ -108,7 +109,7 @@ zirium \
 
 The result contains the add and its enclosing module syntax. Its operand
 definitions and users are omitted, so the fragment may not be valid on its own.
-The same query is available as
+The same query is saved in
 [`untagged-arithmetic.zirium`](../examples/cli/untagged-arithmetic.zirium).
 
 ## Find direct consumers
@@ -129,7 +130,7 @@ builtin.module {
 }
 ```
 
-The same query is available as
+The same query is saved in
 [`direct-consumers.zirium`](../examples/cli/direct-consumers.zirium).
 
 ## Combine arithmetic operation kinds
@@ -144,7 +145,7 @@ zirium \
 ```
 
 This is also a selected fragment, so its SSA dependencies are omitted.
-The same query is available as
+The same query is saved in
 [`arithmetic-union.zirium`](../examples/cli/arithmetic-union.zirium).
 
 ## Extract a call dependency slice
@@ -159,7 +160,7 @@ zirium 'filter(op("func.call")) | fixpoint(closure)' examples/cli/calls.mlir
 
 The output contains `@caller` and `@answer`, and omits `@unrelated`. The slice
 may still need other parts of the input to be valid MLIR.
-The same query is available as
+The same query is saved in
 [`call-closure.zirium`](../examples/cli/call-closure.zirium).
 
 ## Count operations in a StableHLO decoder
@@ -174,7 +175,7 @@ program](https://github.com/lablup/mlxcel/blob/0accedd90ae9ea0679121bd087dafdd82
 Its large embedded rotary tables are replaced by zero splats; the operation
 structure and tensor shapes are unchanged.
 
-The first query below counts every operation. The second counts reductions:
+The first query below counts every operation, and the second counts reductions:
 
 ```console
 $ zirium --preset stablehlo --strict 'count' examples/cli/stablelm-decode.mlir
@@ -225,9 +226,9 @@ zirium --preset stablehlo --strict \
 
 Use `result_type("tensor<32xf32>")` to select that exact result type, or `json`
 to inspect operand types, result types, and complete dimension clauses together.
-Paired custom dimensions such as `[0] x [1]` remain intact in attribute projection.
+Paired custom dimensions such as `[0] x [1]` stay intact in attribute projection.
 
-For a ranked JSON report of tensor shapes, logical sizes and input locations,
+For a ranked JSON report of tensor shapes, logical sizes, and input locations,
 run the [Python tensor report](getting-started.md#report-tensor-sizes) against
 the same decoder fixture.
 
@@ -244,9 +245,9 @@ zirium --preset stablehlo --strict \
 
 Change the index to `1` or `2` for either cache. `slice` does not expand symbols
 or region bodies. At a multi-result operation it follows all explicit operands,
-without inferring result-specific dependencies. The output remains an inspection
-fragment. Use `fixpoint(closure)` when retaining scopes and supported callees is
-more important than a narrow slice.
+without inferring result-specific dependencies. The output is an inspection
+fragment; use `fixpoint(closure)` when keeping enclosing scopes and supported
+callees matters more than a narrow slice.
 
 ## Keep operations satisfying a relationship
 
@@ -259,7 +260,7 @@ zirium --preset stablehlo --strict \
   examples/cli/stablelm-decode.mlir
 ```
 
-This retains ten matmuls in the decoder. Use `users(0)` to follow only the first
+This keeps ten matmuls in the decoder. Use `users(0)` to follow only the first
 result of a multi-result operation.
 
 ## Tag selected operations
@@ -276,7 +277,7 @@ zirium \
 
 The output contains the complete document, with `analysis.tag = "review"`
 added to `arith.addi`.
-The same query is available as
+The same query is saved in
 [`tag-add.zirium`](../examples/cli/tag-add.zirium).
 
 ## Remove a tag while reading standard input
@@ -290,9 +291,9 @@ zirium \
   < examples/cli/arithmetic.mlir
 ```
 
-The output retains the complete document but removes `analysis.tag`
+The output keeps the complete document while removing `analysis.tag`
 from `arith.muli`.
-The same query is available as
+The same query is saved in
 [`remove-tag.zirium`](../examples/cli/remove-tag.zirium).
 
 ## Inspect an intermediate selection
@@ -310,7 +311,7 @@ Use `print("text")` when a report needs an explicit heading or delimiter.
 Selection output includes enclosing operation shells. Use
 `--fragment-scope minimal` when large incidental attributes on those ancestors
 would dominate a small fragment. The selected operations and selected bodies
-keep their attributes; enclosing shells retain structural identity and
+keep their attributes, while enclosing shells keep only structural identity and
 signature metadata. Fragments may still lack SSA definitions, callees, or
 terminators needed for valid standalone MLIR.
 
@@ -375,8 +376,7 @@ attribute records as `zirium.diff.v1` JSON.
 ## Function report rows
 
 The [function fixture](../examples/cli/function-report.mlir) contains `double`,
-`mix` and `plain`. A short correlated report needs only the existing query
-argument:
+`mix`, and `plain`. A short correlated report fits directly in an inline query:
 
 ```sh
 zirium 'filter(op("func.func"))
@@ -387,7 +387,7 @@ zirium 'filter(op("func.func"))
   | json' examples/cli/function-report.mlir
 ```
 
-The rows are `double: 2`, `mix: 3`, `plain: 1`, in input order. The
+The rows are `double: 2`, `mix: 3`, and `plain: 1`, in input order. The
 [complete program](../examples/cli/function-report.zirql) filters rows by a
 literal-bound minimum count and summarizes body and matching-operation counts:
 
@@ -395,16 +395,17 @@ literal-bound minimum count and summarizes body and matching-operation counts:
 zirium -f examples/cli/function-report.zirql examples/cli/function-report.mlir
 ```
 
-Its local `operation_name = "arith.addi"` and `minimum_ops = 2` produce two
-functions and totals 5/2. Passing the program text inline yields the same native
-report and JSON. See [the report language](query-language.md#correlated-constructed-reports)
-and [typed report builders](query-dsl.md#constructed-report-builders) for
-cardinality, scope and budget rules.
+With its local `operation_name = "arith.addi"` and `minimum_ops = 2`, it
+selects two functions with totals 5 and 2. Passing the program text inline
+produces the same native report and JSON. See
+[the report language](query-language.md#correlated-constructed-reports) and
+[typed report builders](query-dsl.md#constructed-report-builders) for
+cardinality, scope, and budget rules.
 
 ## Group functions by match count
 
 Group the same three functions by the number of represented `arith.addi`
-operations. This complete short program uses literal arguments:
+operations:
 
 ```sh
 zirium 'let rows = filter(op("func.func")) | project(f, {
@@ -424,17 +425,17 @@ The [saved program](../examples/cli/function-groups.zirql) returns the same JSON
 ]
 ```
 
-Groups follow first occurrence, so key `1` precedes `0`. Items retain function
-order. Rust and Python callers use `ReportExpr::from(rows).group_by("matches")`
-and `E(rows).group_by("matches")` respectively; the
-[builder guide](query-dsl.md#constructed-report-builders) describes their native
-results. [Grouping rules](query-language.md#stable-record-groups) preserve the
-existing rendering, diagnostic and budget boundaries.
+Groups follow first-occurrence order, so key `1` precedes `0`, and items keep
+function order. Rust and Python callers use
+`ReportExpr::from(rows).group_by("matches")` and `E(rows).group_by("matches")`;
+the [builder guide](query-dsl.md#constructed-report-builders) describes their
+native results, and [grouping rules](query-language.md#stable-record-groups)
+cover rendering, diagnostics, and budget limits.
 
 ## Recursive containment cost
 
 The [tree fixture](../examples/cli/subtree-cost.mlir) contains an unannotated
-root and exactly two leaves with integer costs `3` and `4`.
+root and two leaves with integer costs `3` and `4`.
 
 This inline function returns `8`:
 
@@ -461,8 +462,9 @@ $ cargo run -p zirium --locked --example typed_functions
 
 The inline command and first saved command run the same
 [function program](../examples/cli/subtree-cost.zirql). `direct_children`
-follows containment in source order; it does not traverse SSA users.
-Missing `cost` selects `default 1`. A stored string cost is an error:
+follows containment in source order without consulting SSA users. A missing
+`cost` attribute falls back to `default 1`, while a string-valued `cost` is an
+error:
 
 ```sh
 printf '"example.root"() {cost = "bad"} : () -> ()\n' |
@@ -470,15 +472,15 @@ printf '"example.root"() {cost = "bad"} : () -> ()\n' |
 ```
 
 This command fails with a located `cost annotation must be an i64 integer`
-diagnostic and empty stdout. Changing the annotation to an integer outside i64
-also fails. `default` never replaces malformed data or an exhausted allowance.
+diagnostic and empty stdout; an integer outside `i64` also fails. `default`
+handles absence only, never malformed data or an exhausted allowance.
 
-The [accumulator](../examples/cli/tail-accumulator.zirql) performs 1,001 calls
-under the finite default of 64 active activations. Compatible tail calls reuse
-one activation; work and produced data remain bounded by `--max-work` and
-`--max-results`. The compiled Rust example also sets an active limit of one.
-See [typed functions](query-language.md#typed-recursive-functions) for signature
-syntax, lexical scope, purity and independent limits.
+The [accumulator](../examples/cli/tail-accumulator.zirql) runs 1,001 calls
+under the default limit of 64 active activations because compatible tail calls
+reuse a single activation, while work and produced data remain bounded by
+`--max-work` and `--max-results`. The Rust example also tests an active-depth
+limit of one. See [typed functions](query-language.md#typed-recursive-functions)
+for signature syntax, lexical scope, purity, and limits.
 
 ## Destructure report values
 
@@ -494,8 +496,8 @@ zirium -f examples/cli/destructured-report.zirql examples/cli/function-report.ml
 ```
 
 The [guarded value match](../examples/cli/guarded-match.zirql) tests an optional
-lookup. Its false guards skip their bodies, then a local block computes the
-selected result:
+lookup; false guards skip their bodies, and a local block computes the selected
+result:
 
 ```sh
 zirium -f examples/cli/guarded-match.zirql examples/cli/function-report.mlir
@@ -520,9 +522,9 @@ zirium 'let labels = filter(op("func.func")) | attr("sym_name");
 zirium --program-file examples/cli/string-matching.zirql examples/cli/function-report.mlir
 ```
 
-The inline query returns `["mix"]`. The saved program adds Unicode and empty
-search controls. Matching is case-sensitive and does not normalize Unicode or
-interpret regex. All three helpers require strings; empty searches match.
-Inline and file programs share located errors, the query budget and output
-buffering when a later expression fails. Rust and Python callers use the
+The inline query returns `["mix"]`; the saved program adds Unicode and empty
+search cases. Matching is case-sensitive and does not normalize Unicode or
+interpret regex. All three helpers require strings, and empty searches always
+match. Inline and file programs share located errors, the query budget, and
+output buffering when a later expression fails. Rust and Python callers use the
 [same helpers on `ReportExpr`](query-dsl.md#match-projected-strings).

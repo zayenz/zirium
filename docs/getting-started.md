@@ -315,7 +315,8 @@ document.write_canonical("canonical.mlir")
 Canonical output normalizes formatting and names, producing the same text for
 the same semantic structure.
 
-Preserving output requires hybrid retention:
+Preserving output requires hybrid retention; it copies unchanged source and
+regenerates only edited operations or blocks:
 
 ```python
 parsed = zirium.parse_text("""\
@@ -348,31 +349,30 @@ else:
     raise AssertionError("an erased operation handle remains usable")
 ```
 
-An edit context buffers commands and commits on normal exit. Validation failure
-or an exception leaves the document unchanged. Surviving operation handles keep
-their identity; erased handles raise `StaleHandleError`. Handles from another
-document raise `ForeignHandleError`.
+An edit context buffers commands and commits on normal exit. A validation
+failure or exception leaves the document unchanged. Surviving operation handles
+keep their identity, erased handles raise `StaleHandleError`, and handles from
+another document raise `ForeignHandleError`.
 
 Semantic operation, region, block, and value wrappers use immutable,
 document-scoped identity for equality and hashing. Looking up the same live
-entity again therefore produces an equal wrapper that deduplicates in sets and
-works as the same dictionary key. Stale wrappers remain comparable and hashable:
-comparison does not access the erased entity, and a later occupant of a reused
-slot has a different identity. Wrappers from different documents are never
-equal, even when their contents match. Accessing data through a stale wrapper
-still raises `StaleHandleError` as above.
+entity again produces an equal wrapper that deduplicates in sets and serves as
+the same dictionary key. Stale wrappers stay comparable and hashable without
+touching the erased entity, and a later occupant of a reused slot gets a
+different identity. Wrappers from different documents are never equal even when
+their contents match, and reading data through a stale wrapper raises
+`StaleHandleError`.
 
-`SemanticType` and `SemanticAttribute` are immutable snapshot/view wrappers,
-not entity handles. They intentionally retain normal Python object identity:
-retrieving the same type or attribute twice returns distinct wrapper objects,
-even though both expose the same immutable semantic contents. Use their public
-properties when comparing those contents.
+`SemanticType` and `SemanticAttribute` are immutable value snapshots rather
+than entity handles, so they use normal Python object identity: reading the
+same type or attribute twice returns distinct wrappers carrying the same
+semantic contents. Compare them through their public properties.
 
 Python edit specifications copy existing semantic values: `AttributeSpecHandle`
-wraps an existing attribute, and `OperationSpec` takes existing types and values
-from the same document. `SemanticOperation.function_type()` returns the complete
-checked function type needed by `OperationSpec`, so a regionless operation can
-be inserted using an existing operation as its type template:
+wraps an existing attribute, and `OperationSpec` takes types and values from
+the same document. `SemanticOperation.function_type()` returns the checked
+function type required by `OperationSpec`, so you can insert a regionless
+operation using an existing operation as a type template:
 
 ```python
 registry = zirium.DialectRegistry.baseline()
@@ -397,16 +397,16 @@ assert reparsed.document is not None, reparsed.diagnostics
 assert document.structurally_equal(reparsed.document)
 ```
 
-All values and types must belong to the edited document; stale handles and
-handles from another document are rejected. Edit commands remain buffered until
-the context exits normally. These APIs do not parse fresh type or attribute
-strings, so deriving a new signature still requires the Rust API's
-`TypeSpec`. Insertion supports regionless operations and returns no provisional
-handle; look up the inserted operation after the context commits.
+All values and types must belong to the edited document; stale and foreign
+handles are rejected. Commands stay buffered until the context exits normally.
+These Python APIs do not parse fresh type or attribute strings, so deriving a
+new signature requires the Rust API's `TypeSpec`. Insertion supports regionless
+operations only and returns no provisional handle; look up the inserted
+operation after commit.
 
-Type changes and related rewrites belong in the same transaction. This avoids
-publishing an intermediate document and pays cloning and verification costs
-once for the batch:
+Keep type changes and their accompanying rewrites in one transaction so the
+document never passes through an invalid intermediate state and pays cloning
+and verification costs once:
 
 ```python
 lowered = zirium.parse_text(
@@ -429,24 +429,26 @@ assert b'vendor.make' in document.preserving_bytes()
 ```
 
 Commands use pre-transaction handles and run in order on a private working
-document. If any command or final verification fails, none of the batch becomes
-visible. Insertion and erasure are structural exceptions: after either commits,
-use `canonical_bytes()` or `custom_bytes()` instead of preserving output.
+copy; if any command or final verification fails, none of the batch becomes
+visible. Insertion and erasure invalidate source mappings and turn a hybrid
+document into a semantic-only one, so use `canonical_bytes()` or
+`custom_bytes()` after either commits.
 
 ### Inspect types and integer attributes
 
-`SemanticType` exposes structure without requiring callers to parse `spelling`.
-Integer types provide `integer_width` and `integer_signedness`; float types
-provide `float_name`. Tensor, vector, and memref types provide `dimensions`,
-`scalable_dimensions`, and `element_type`, while tensors also provide
-`unranked`. A dynamic dimension is `None` in `dimensions`; scalability is kept
-separately in `scalable_dimensions`. Tuple types use `element_count` and
-`element(index)`, complex types use `element_type`, and function types use
-`input_count`/`input(index)` and `result_count`/`result(index)`.
+`SemanticType` exposes structure directly so callers do not need to parse
+`spelling`. Integer types provide `integer_width` and `integer_signedness`;
+float types provide `float_name`. Tensor, vector, and memref types provide
+`dimensions`, `scalable_dimensions`, and `element_type`, and tensors also
+provide `unranked`. A dynamic dimension appears as `None` in `dimensions`, with
+scalability tracked separately in `scalable_dimensions`. Tuple types expose
+`element_count` and `element(index)`, complex types expose `element_type`, and
+function types expose `input_count` / `input(index)` and `result_count` /
+`result(index)`.
 
 Properties and indexed accessors return `None` when they do not apply. Opaque
-types retain their exact `spelling` fallback and have no structural fields.
-Nested types returned by these accessors have canonical spellings.
+types keep their exact `spelling` and expose no structural fields. Nested types
+returned by these accessors carry canonical spellings.
 
 `SemanticAttribute.integer_value` returns a Python `int` for integral decimal
 or hexadecimal spellings, including signed, unsigned, and wider-than-128-bit
@@ -454,25 +456,19 @@ values. It returns `None` for float attributes and non-integral wide-number
 spellings.
 
 Symbol-reference attributes expose `symbol_segments` as decoded Unicode path
-components. This preserves the difference between `@library::@"part::name"`
-and `@library::@part::@name`; `symbol_value` remains the compatibility string
-formed by joining segments with `::`. Direct-call operations provide the same
-view through `callee_segments`, plus the normalized `callee` string and the
-retained attribute spelling in `callee_spelling`. Quoted escapes are decoded as
-UTF-8. A malformed escape or escaped byte sequence that is not valid UTF-8
-produces the normal malformed-attribute semantic diagnostic; best-effort
-lowering exposes no decoded segments for that invalid value.
-
-Preserving output copies unchanged source and regenerates edited operations or
-blocks, as in the attribute replacement above. Inserting or erasing an operation
-invalidates source mappings and makes the document semantic-only, so preserving
-output is no longer available.
+components, distinguishing `@library::@"part::name"` from
+`@library::@part::@name`, while `symbol_value` joins segments with `::` as a
+flat string. Direct-call operations provide the same breakdown through
+`callee_segments`, alongside the normalized `callee` string and the raw
+attribute spelling in `callee_spelling`. Quoted escapes are decoded as UTF-8. A
+malformed escape or invalid UTF-8 byte sequence produces a malformed-attribute
+diagnostic, and best-effort lowering exposes no decoded segments for that value.
 
 ## Report tensor sizes
 
 The [tensor report example](../python/examples/tensor_report.py) ranks tensor
 results by their logical byte estimate. From the `v0.7.0` checkout, run it with
-the published Python package in your Python environment:
+the published Python package:
 
 ```sh
 python -m pip install zirium==0.7.0
@@ -485,32 +481,34 @@ platforms. For source development, [build the local Python
 package](#build-the-python-package) and prefix the report command with
 `uv run --locked --no-sync`.
 
-The JSON report includes the nearest `func.func` name, operation name, operation
-and result indices, dimensions, element type, element count, logical bytes, input
-byte range and MLIR location. Operation indices follow structural preorder;
-operation and result indices start at zero. Byte ranges are half-open offsets
-into the input. `--top` must be positive and defaults to 20. Known byte sizes
-sort largest first, ties retain input traversal order, and unknown sizes follow.
-The total result count and unknown-size count cover the complete document.
+The JSON report includes the nearest `func.func` name, operation name,
+operation and result indices, dimensions, element type, element count, logical
+bytes, input byte range, and MLIR location. Operation indices follow structural
+preorder, and both operation and result indices start at zero. Byte ranges are
+half-open offsets into the input. `--top` must be positive and defaults to 20.
+Known byte sizes sort largest first, ties keep input traversal order, and
+unknown sizes follow at the end. The total result count and unknown-size count
+cover the whole document.
 
 The example loads the StableHLO preset and requires complete lowering. It visits
-results of tensor type, including those nested in regions, but excludes function
-arguments and non-tensor results. Static shapes have a known element count;
-rank-zero tensors have one element and zero-sized tensors have none. Dynamic
-and unranked shapes have unknown counts. An unranked shape is `null`; a dynamic
-dimension is `null` within its dimension list.
+tensor-typed results, including those nested in regions, while excluding
+function arguments and non-tensor results. Static shapes have a known element
+count (rank-zero tensors have one element; zero-sized tensors have none), while
+dynamic and unranked shapes have unknown counts. An unranked shape appears as
+`null`, and a dynamic dimension appears as `null` in its dimension list.
 
-Byte estimates use 8-, 16-, 32- and 64-bit integer elements, plus `bf16`, `f16`,
-`f32` and `f64`. Other element types and widths produce `null` bytes, including
-opaque and sub-byte types. Logical bytes describe the tensor's elements; they
-are not peak allocation or runtime estimates. The report does not account for
-buffer reuse, layouts, padding or execution frequency.
+Byte estimates cover 8-, 16-, 32-, and 64-bit integer elements, plus `bf16`,
+`f16`, `f32`, and `f64`. Other element types and widths produce `null` bytes,
+including opaque and sub-byte types. Logical bytes measure the tensor's
+elements only; they are not peak allocation or runtime estimates and do not
+account for buffer reuse, layouts, padding, or execution frequency.
 
-`SemanticOperation.location` exposes the retained MLIR location spelling.
-It returns `None` when no location is attached and `"loc(unknown)"` for an
-explicit unknown location. Aliases may remain in this spelling. This is distinct
-from `source_range`, which points into the MLIR input. An erased operation raises
-`StaleHandleError` when either property is read.
+`SemanticOperation.location` exposes the MLIR location spelling. It returns
+`None` when no location is attached and `"loc(unknown)"` for an explicit
+unknown location; aliases may appear in the spelling. Unlike `source_range`,
+which points into the MLIR input bytes, `location` reflects the IR's own
+location metadata. Reading either property on an erased operation raises
+`StaleHandleError`.
 
 ## Resource limits
 
@@ -530,12 +528,12 @@ parsed = zirium.parse_file(
 ```
 
 Exceeding `max_file_bytes` raises `ResourceLimitError` before lexing. Other
-syntax limits return a lossless parsed file with diagnostics where recovery is
-possible. Rust callers configure the same boundaries with `ParseLimits` and
-`ParsedFile::parse_with_limits`. Alias expansion uses a shared budget across
-type, attribute, affine, memref, and location aliases. Exceeding the default
-depth of 64 reports `alias expansion depth exceeds limit of 64`; a custom limit
-appears in the message instead.
+syntax limits return a lossless parsed file with diagnostics wherever recovery
+is possible. Rust callers set the same boundaries with `ParseLimits` and
+`ParsedFile::parse_with_limits`. Alias expansion shares one budget across type,
+attribute, affine, memref, and location aliases. Exceeding the default depth of
+64 reports `alias expansion depth exceeds limit of 64`, substituting any custom
+limit into the message.
 
 ## Further reading
 
@@ -545,13 +543,12 @@ leave unsupported.
 
 - [Structured queries](query-dsl.md) shows Rust and Python builders with native results.
 - [CLI examples](cli-examples.md) applies the textual language to the bundled MLIR fixtures.
-- [Compatibility and local wheel checks](compatibility.md) contains the full Rust checks and CPython test matrix.
+- [Compatibility and local wheel checks](compatibility.md) lists the full Rust checks and CPython test matrix.
 - [Syntax representation](architecture/syntax-representation.md) explains the flat immutable CST.
 - [Processing benchmarks](architecture/processing-benchmarks.md) describes how to measure parsing, semantic processing, and Python access.
 - [`python/zirium/__init__.pyi`](../python/zirium/__init__.pyi) is the compact reference for the typed Python API.
-- [`crates/zirium/src/lib.rs`](../crates/zirium/src/lib.rs) links the public Rust modules and contains a minimal doctest.
+- [`crates/zirium/src/lib.rs`](../crates/zirium/src/lib.rs) links the public Rust modules and includes a minimal doctest.
 
 To compare two strict semantic documents, call `zirium::diff::compare` in Rust
 or `zirium.diff(before, after)` in Python. Python comparison snapshots both
-documents and requires the same retained registry context. See
-[semantic diff](semantic-diff.md).
+documents and requires matching registries; see [semantic diff](semantic-diff.md).

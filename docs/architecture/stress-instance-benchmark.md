@@ -5,10 +5,10 @@ modeled on a production compiler dump. The input has forward-referenced
 locations, a 100 KiB block-argument line, shallow fan-out, varied symbols,
 representative `stir.*` forms, both type trailers, and hexadecimal floats.
 
-The benchmark times two registries against the same input. The lambda-only registry
-recognizes `stir.lambda`. The full registry recognizes every generated `stir.*`
-form. Each measurement gets one warm-up run, then three timed runs. Input
-generation happens before timing starts.
+The benchmark times two registries against the same input: a lambda-only
+registry that recognizes `stir.lambda`, and a full registry that recognizes
+every generated `stir.*` form. Input generation happens before timing starts,
+and each measurement runs one warm-up followed by three timed runs.
 
 The Python traversal measurement parses the file and visits every operation
 through `File.operation(index)`, counting syntax errors and checking that all

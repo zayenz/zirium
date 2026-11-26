@@ -45,7 +45,7 @@ MLIR parsing, lowering, query parsing during evaluation, correctness checks,
 and fixture construction are outside evaluation timing. Emission callbacks
 consume selection sizes or scalar counts: these measurements include query
 selection allocation and callback overhead, but exclude MLIR formatting and
-I/O. Editing is covered by the existing processing benchmark's editor stages.
+I/O. Editing is covered by the processing benchmark's editor stages.
 This test does not measure peak memory or cold-start latency.
 
 Compare revisions on the same machine and compiler. Use the direct-filter
@@ -78,24 +78,24 @@ A small report comparison uses the 333-byte
 [function fixture](../../examples/cli/function-report.mlir) and its
 [report program](../../examples/cli/function-report.zirql). The program projects
 native functions, filters its constructed rows with a comprehension, and reports
-`functions`, `total_operations` and `total_matches`. It selects `double` and
+`functions`, `total_operations`, and `total_matches`. It selects `double` and
 `mix`, with totals 5 and 2. Three separate controls report one field each and
-retain only that field's required bindings and projections. Native constructed
+keep only that field's required bindings and projections. Native constructed
 fields and rendered JSON agree; every command exits 0 with empty stderr.
 
 The source is Zirium `c467e7dc6cfe9f8f5a1afe2eeb15b46ab2788d69`, with Zirql
 pinned at `cef521687d81a1f23ab909cf2ea2e7d54a52784c`. The release command was
 rebuilt from that source with `cargo build --release --locked -p zirium --bin zirium`.
-The host is an Apple M1 Max, 10 cores and 64 GB memory, running arm64 macOS
-26.6.2 (25G83) and Rust 1.98.1 (`48a229cea`). Limits retain the CLI defaults:
-10,000,000 work units, 1,000,000 aggregate results, 1,000,000 items per stream
+The host is an Apple M1 Max, 10 cores, and 64 GB memory, running arm64 macOS
+26.6.2 (25G83) and Rust 1.98.1 (`48a229cea`). Limits use the CLI defaults:
+10,000,000 work units, 1,000,000 aggregate results, 1,000,000 items per stream,
 and nesting 64.
 
 Seven fresh-process pairs ran serially in one quiet window. Odd pairs ran the
 program first; even pairs ran the controls first. Controls stay in field order.
 All 14 samples and 28 children completed, with no errors, timeouts, incomplete
-results or unfinished samples. Each child had a ten-second deadline. Complete
-stdout, stderr and statuses remain with every sample.
+results, or unfinished samples. Each child had a ten-second deadline. Complete
+stdout, stderr, and statuses were recorded for every sample.
 
 | Variant | First sampled wall ms | Median wall ms (min..max) | Median peak child RSS MiB (min..max) |
 | --- | ---: | ---: | ---: |
@@ -103,15 +103,14 @@ stdout, stderr and statuses remain with every sample.
 | Three separate requests | 16.46 | 17.36 (16.18..17.75) | 3.98 (3.97..4.02) |
 
 Wall time includes process launch, input/query reads and parsing, lowering,
-evaluation, rendering and output capture. A control group's wall time also
+evaluation, rendering, and output capture. A control group's wall time also
 includes capture bookkeeping between its sequential children. Exact-child
 `os.wait4` records peak RSS in bytes on macOS, converted to MiB here; the group
-value is the largest child peak, not a sum. The unchanged Zincite
-`bench-save.py::file_invoke` helper and its existing `waitid` bridge keep the
-child reserved for that reaper. These are warm-filesystem observations after
-build and correctness probes. They describe this small workload and startup
-cost, not controlled cold I/O or evaluator-only throughput. The existing
-`query_profile` measurements above keep their separate timing boundary.
+value is the largest child peak, not a sum (the capture helper uses `waitid` to
+keep the child reserved for that reaper). These are warm-filesystem observations
+after build and correctness probes. They describe this small workload and startup
+cost, not controlled cold I/O or evaluator-only throughput; the `query_profile`
+measurements above keep their separate timing boundary.
 
 ### Native retention observations
 
@@ -134,41 +133,31 @@ The report does not demand the use index. The separate
 `filter(op("arith.muli")) | users | names` query demands it once; subsequent
 requests retain the same entry count and reported storage. Direct document-owned
 storage is 8,920 bytes throughout. Source and CST storage are shared with
-`ParsedFile` while it lives; after its drop, the document still retains both and
+`ParsedFile` while it lives; after its drop, the document retains both and
 the shared-storage flags become false.
 
 Two independently parsed and lowered copies produce equal report fields but
 have distinct source storage and operation handles. Each document refuses the
 other's handle. Dropping the first document and all its results leaves the second
 usable, with its original storage statistics. The probe then drops the second
-result/output, `ParsedFile`, document and parsed queries explicitly. No allocation
+result/output, `ParsedFile`, document, and parsed queries explicitly. No allocation
 observer was installed: these statistics do not measure total live heap, allocator
-metadata or memory returned to the OS. RSS is a process high-water value and
-cannot establish release after a drop. An initial observer incorrectly expected
-source retention from `SemanticOnly`; its failure is retained separately, and
-only the explicit `Hybrid` observation above supplies these storage claims.
-
-Raw samples, complete streams, source/binary/input/program hashes, environment,
-native observations and analysis remain under
-`/private/tmp/zirql010-author-zirium`. The private capture runner has named
-`run`/`analyze` commands; its final smoke checks cover preview, resume of only
-unfinished work, unchanged completed records, configuration mismatch, failure,
-timeout and analysis from saved records. This comparison changes no product
-source, installed command, benchmark driver, dependency pin or Python extension.
+metadata, or memory returned to the OS. RSS is a process high-water value and
+cannot establish release after a drop.
 
 ## Explicit native worklists
 
 A separate release comparison measures the native worklist adapter, retained
-aliases and growing scan results. The compiled host source is
-`204d01024afc7c2f40e3cf61928bfccc29f33148`, with Zirql pinned to the actual Git
-revision `ea30035e010cea2e12047a1aa4e5bf39a3ac983e`. The unchanged-query baseline is
-host `7d5f56d5da990952de2fb992ff58a0de7fd3272f`, pinned to Zirql
+aliases, and growing scan results. The compiled host source is
+`204d01024afc7c2f40e3cf61928bfccc29f33148`, with Zirql pinned to Git revision
+`ea30035e010cea2e12047a1aa4e5bf39a3ac983e`. The baseline is host
+`7d5f56d5da990952de2fb992ff58a0de7fd3272f`, pinned to Zirql
 `4eaaafb7cfc112dbc0673fd67007a16f1f8e8ee2`. Both use their locked dependencies,
 Rust 1.98.1 (`48a229cea`, LLVM 22.1.8), and the same Apple M1 Max with 10 cores,
-64 GiB RAM and arm64 macOS 26.6.2. The final compiled-file identity is SHA-256
+64 GiB RAM, and arm64 macOS 26.6.2. The compiled-file identity is SHA-256
 `6a6dac05f84afae1fd351b1d6fd32e2736d59d5f94837d3c1bbc14a09a778cd4`.
 
-The private probe reuses the existing pre-lowered query profiling boundary.
+The probe uses the same pre-lowered query profiling boundary as `query_profile`.
 Generated valid SSA contains one start, `n` same-named nodes each consuming the
 start twice, one end consuming every node, and a disconnected target. There
 are `n + 3` operations and `3n` uses. The
@@ -176,29 +165,29 @@ are `n + 3` operations and `3n` uses. The
 provides the traversal function; the measured request asks whether the start
 reaches the disconnected target, so it exhausts the reachable graph. Correctness
 warmup checks that the answer is false. The alias case drains a retained queue
-and returns its count with the unchanged original queue. The scan case appends
+and returns its count alongside the unchanged original queue. The scan case appends
 one native operation per step and retains every queue snapshot; its first and
 last sizes are checked. These are native results, without JSON conversion.
 
 Each row has five fresh-process batches. Baseline and current small-query
 batches alternate order. A small-query batch has 500 requests; a warm worklist,
-alias or scan batch has three. A cold-index batch has one request. Parsing
+alias, or scan batch has three. A cold-index batch has one request. Parsing
 constructs and drops the query. Evaluation includes request preparation,
-evaluation, the native callback and drops between requests; the final result
+evaluation, the native callback, and drops between requests; the final result
 stays live for the retention checkpoint and is dropped after timing. Fixture
-construction, MLIR parsing/lowering, query parsing and correctness checks are
+construction, MLIR parsing/lowering, query parsing, and correctness checks are
 outside evaluation timing. Only the small report includes JSON rendering.
-A separate document provides the cold case's correctness warmup: “cold” means
+A separate document provides the cold case's correctness warmup: "cold" means
 this document's use index is unbuilt, not cold process startup or filesystem I/O.
 
-The probe explicitly uses 1,000,000,000 work units, 100,000,000 aggregate results,
-100,000 items and nesting 64. Product defaults are unchanged. The main campaign
-completed all 165 success samples and two separate budget-refusal controls,
-with no failed, timed-out or unfinished captures.
+The probe overrides the limits to 1,000,000,000 work units, 100,000,000
+aggregate results, 100,000 items, and nesting 64. The main campaign completed
+all 165 success samples and two separate budget-refusal controls, with no
+failed, timed-out, or unfinished captures.
 
 ### Unchanged small queries
 
-The 19-operation fixture uses `count`, `filter(op("graph.node")) | count` and
+The 19-operation fixture uses `count`, `filter(op("graph.node")) | count`, and
 `report {"sum": 2 + 3, "items": [1, 2, 3]} | json`. Times below are microseconds
 per request: median, with minimum–maximum in parentheses. Evaluation uses a
 pre-parsed query; the report includes its JSON emitter.
@@ -213,8 +202,8 @@ pre-parsed query; the report includes its JSON emitter.
 | report | evaluate | 8.191 (8.179–8.263) | 8.248 (8.225–8.447) | +0.7% |
 
 The report's 9.5% parsing increase costs 0.319 µs on this input. Inspection
-found that the host now scans ordinary report suffixes to preserve the `| json`
-boundary with the newer common reader. The comparison also includes added
+found that the host scans ordinary report suffixes to preserve the `| json`
+boundary alongside the common reader. The comparison also includes added
 common-reader recognition, so it does not isolate either cost. The pre-parsed
 report's evaluation median differs by 0.7% and remains within the baseline's
 observed range.
@@ -231,16 +220,16 @@ reliable isolated use-index cost.
 | 512 | 13.040 (12.907–13.532) | 12.819 (12.729–13.866) | 2.095 (2.079–2.213) | 1.661 (1.630–1.673) |
 | 2,048 | 51.727 (51.532–52.587) | 51.752 (51.331–53.316) | 8.294 (8.188–8.385) | 6.568 (6.514–7.054) |
 
-Across a 16-fold increase in node count, warm reachability takes 15.8 times as long,
-retained aliases 14.9 times and retained scans 15.4 times. These three sizes
-support roughly proportional growth for this wide, duplicate-route graph;
+Across a 16-fold increase in node count, warm reachability takes 15.8 times as
+long, retained aliases 14.9 times, and retained scans 15.4 times. These three
+sizes support roughly proportional growth for this wide, duplicate-route graph;
 they do not characterize every graph shape.
 
 ### Allocation and result drops
 
 A separate release binary observes requested `System` allocation sizes. These
 observations do not supply the clean timing rows above. Each sample runs one
-warm request. “Retained” and “peak” are extra live KiB above the document/query
+warm request. "Retained" and "peak" are extra live KiB above the document/query
 checkpoint. Every result drop restores that checkpoint exactly. RSS is the
 exact child's process peak from macOS `os.wait4`, in MiB, and includes setup and
 warmup. It cannot show memory release after a drop.
@@ -259,16 +248,16 @@ warmup. It cannot show memory release after a drop.
 
 Retained and after-result-drop counts match across all five samples. Alias and
 scan peak allocations also match. Graph peak-extra ranges are 371.60–372.64 KiB
-at 128 nodes, 1,373.47–1,375.40 KiB at 512 and 5,274.69–5,280.63 KiB at 2,048.
-The table reports their medians; full live checkpoints remain in the raw data.
+at 128 nodes, 1,373.47–1,375.40 KiB at 512, and 5,274.69–5,280.63 KiB at 2,048.
+The table reports their medians.
 
 Keeping every prefix scan state therefore retains about 288 bytes per item in
 this case, rather than the sum of all queued prefix lengths. After dropping the
-query, document, fixture and result, the original samples retain a constant
+query, document, fixture, and result, the original samples retain a constant
 268 bytes above the initial process checkpoint. A separate control lowers and
 drops one document before that checkpoint; its final excess is zero. This is
-consistent with the existing document-identity table retaining initial capacity,
-and is separate from request results.
+consistent with the document-identity table retaining initial capacity, and is
+separate from request results.
 
 With work reduced to 50,000, the 512-node graph refuses with a query range at
 `474..495`. The allocator-observed refusal reaches 1,095,317 live bytes and,
@@ -276,45 +265,38 @@ after all request/document data are dropped, leaves 375 bytes above its initial
 checkpoint: the same 268-byte startup difference plus the retained 107-byte
 diagnostic string capacity. Refusals are not successful throughput samples.
 
-Complete inputs and hashes, commands, streams, individual samples, binary and
-source identities, compiler details, allocation checkpoints and the focused
-controls remain under `/private/tmp/zirql045-measure`. The named main run is
-`final-ea30035-204d010-v2`; `collect-v2.py analyze --name final-ea30035-204d010-v2`
-regenerates its analysis without invoking a target. The private collector has
-no product dependency or installation effect.
-
 ## Prepared report execution
 
 Every textual and typed request owns one Zirql `PreparedProgram`, including
 requests with an empty function list. It prepares the canonical lowered
-statements, shared report entries, projection fields and native argument bodies
-before statement execution. Those entries run with
-the current lexical bindings, relative input and request budget. Type discovery
-uses the same function-aware kind rules and Zirium's scalar projection facts.
-A report-only stage requires constructed data; typed value entries may retain
-native handles.
+statements, shared report entries, projection fields, and native argument bodies
+before statement execution. Those entries run with the current lexical bindings,
+relative input, and request budget. Type discovery uses the same function-aware
+kind rules and Zirium's scalar projection facts. A report-only stage requires
+constructed data; typed value entries may retain native handles.
 
 The ordinary textual report frontend normalizes saved names to scalar query
 projections. Function-capable bodies retain native value queries so their calls
 can pass checked handles. These are admission policies on shared value nodes;
 both use the same prepared runner.
 
-Zirql reads common declarations, retains prepared entries and advances statement
-scope. Zirium retains frontend syntax, native name/kind admission, document
-access, native stage dispatch and emission. Native groups use core `NativeBody`
+Zirql reads common declarations, holds prepared entries, and advances statement
+scope. Zirium owns frontend syntax, native name/kind admission, document access,
+native stage dispatch, and emission. Native groups use core `NativeBody`
 arguments, preserving the relative input and raw result shape without a second
-host preparation loop.
-Native selections and counts retain their existing work and stream bounds.
-Overloaded collection stages retain a lowered constructed body in their stage
-payload. Preparation checks that body only for constructed input, so borrowed
-native argument execution can use the same body without rebuilding syntax.
+host preparation loop. Native selections and counts enforce the same work and
+stream bounds. Overloaded collection stages keep a lowered constructed body in
+their stage payload; preparation checks that body only for constructed input, so
+borrowed native argument execution can use the same body without rebuilding
+syntax.
 
 ### Small-query comparison
 
-The smoke command above ran before and after this consolidation on arm64 macOS
-with Rust 1.98.1 (`48a229cea`), the same release profile, fixtures and arguments.
-The baseline is Zirium `16fee69fdd93411b87564c9a95e065853d913cb4`; both builds
-use Zirql `967eb05c80fd122fb5a91cd9056cce124f844150`. The added harness case is
+The `query_profile` smoke command ran before and after consolidating report
+preparation on arm64 macOS with Rust 1.98.1 (`48a229cea`), using the same
+release profile, fixtures, and arguments. The baseline is Zirium
+`16fee69fdd93411b87564c9a95e065853d913cb4`; both builds use Zirql
+`967eb05c80fd122fb5a91cd9056cce124f844150`. The added harness case is
 `report {"sum": 2 + 3, "items": [1, 2, 3]} | json`, with no declarations.
 All cases passed their output checks in both runs.
 
@@ -343,7 +325,5 @@ evaluation adds about 0.17 µs. Count parsing retains its constructed overload
 body and costs about 0.24 µs more. The larger filter's ranges overlap; these
 three-sample smoke observations do not establish a general throughput bound.
 
-Complete command output remains in `profile-before.log`, `profile-after-initial.log`
-and `profile-after.log` under `/private/tmp/zirql-parallel-20261021/base-116`.
-The unchanged correlated report controls also retain native fields and rendered
+The correlated report controls also kept matching native fields and rendered
 results for `double` and `mix`, with operation and match totals 5 and 2.

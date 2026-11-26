@@ -131,8 +131,8 @@ the caller's default registry; include every preset and built-in you need.
 | `operation_formats` | Exact operation names paired with validated format descriptions. A direct-call format may set `callee_attribute`. Defaults to an empty list. |
 | `operation_alternatives` | Exact operation names paired with two or more ordered shape or format alternatives. Direct-call alternatives share an optional `callee_attribute`. Defaults to an empty list. |
 
-The built-in catalog contains the eight operations listed under core and baseline
-above. Selecting a built-in uses its existing implementation.
+The built-in catalog contains the eight operations listed under core and
+baseline above. Selecting a built-in uses its built-in implementation.
 
 ### Operation shapes
 
@@ -156,10 +156,10 @@ Python exposes the same names as uppercase `OperationShape` members.
 the generic form stores the target symbol under another dotted ASCII attribute
 name. `reachable` and `closure` use this metadata for direct-call traversal.
 
-Clause shapes retain structural information for inspection. They do not interpret
+Clause shapes keep structural information for inspection without interpreting
 the dialect-specific meaning of fixed clauses. A similar-looking type trailer is
-not enough to justify a shape: a type describing a stored value, for example,
-must not become a result type for a store operation with no results.
+not enough to pick a shape: a type describing a stored value, for example, must
+not become a result type for a store operation that produces no results.
 
 ### Format descriptions
 
@@ -171,7 +171,7 @@ attribute dictionary, and type assignments. The supported elements are:
 | `$operands` | Zero or more comma-separated SSA operands. |
 | `$operands[0]`, `$operands[1]`, ... | A fixed number of SSA operands. Indices must occur once, in order from zero. Put a `` `,` `` literal between them. |
 | `$value` | An inline literal attribute stored as `value`. |
-| `$attr(name)` | An inline literal attribute stored under `name`. Names must be unique dotted ASCII identifiers. `$value` remains shorthand for `$attr(value)`. |
+| `$attr(name)` | An inline literal attribute stored under `name`. Names must be unique dotted ASCII identifiers. `$value` is shorthand for `$attr(value)`. |
 | `$callee` | A symbol reference stored as `callee` and recognized by direct-call dependency traversal. |
 | `attr-dict` | An attribute dictionary when one is present. The directive may occur at most once and may be omitted from the description. |
 | `` `token` `` | One exact MLIR lexer token, such as `` `:` ``, `` `->` ``, `` `to` ``, or `` `as` ``. |
@@ -197,10 +197,9 @@ $operands attr-dict `:` type($operands) `to` type($results)
 $value `:` type($value) attr-dict `:` type($result)
 ```
 
-`type($operands)` applies one type to every operand, or accepts a parenthesized
-list. `type($results)` accepts one
-result type or a parenthesized list. Use several targets when one printed type
-has several roles:
+`type($operands)` applies one type to every operand or accepts a parenthesized
+list. `type($results)` accepts one result type or a parenthesized list. List
+several targets when one printed type plays several roles:
 
 ```
 $operands attr-dict `:` type($operands, $results)
@@ -214,23 +213,23 @@ $operands[0] `,` $operands[1] `,` $operands[2] attr-dict `:` type($operands[0]) 
 ```
 
 Every SSA operand and result needs a type assignment. Registry construction
-checks directive structure; lowering checks list sizes against each operation.
-Mixing aggregate and indexed operands, assigning a target twice, or referring
-to an uncaptured target produces an error naming the operation and rule.
-Literal capture names must be unique. A type binding for a named literal must
-immediately follow that capture, apart from exact literal tokens. If a captured
-name is also present in `attr-dict`, lowering reports a duplicate-definition
-diagnostic instead of overwriting either value.
+checks directive structure, and lowering checks list sizes against each
+operation. Mixing aggregate and indexed operands, assigning a target twice, or
+referring to an uncaptured target produces an error naming the operation and
+rule. Literal capture names must be unique, and a type binding for a named
+literal must immediately follow that capture apart from exact literal tokens.
+If a captured name also appears in `attr-dict`, lowering reports a
+duplicate-definition diagnostic instead of overwriting either value.
 
 Format descriptions do not support optional groups, repetition, regions, or
-ODS/TableGen constructs. Use a matching shape or built-in implementation for
+ODS/TableGen constructs; use a matching shape or built-in implementation for
 those forms. Unknown directives are rejected during registry construction.
 
-`callee_attribute` is operation metadata and is accepted on `call_like` shapes,
-exact formats containing `$callee`, and alternatives whose every grammar is a
-direct call. For an exact format, `$callee` is stored under the configured name;
-the equivalent generic operation reads the same named attribute. One
-`callee_attribute` on an alternatives record applies to every alternative.
+`callee_attribute` is operation metadata accepted on `call_like` shapes, exact
+formats containing `$callee`, and alternatives whose branches are all direct
+calls. For an exact format, `$callee` is stored under the configured name, and
+the equivalent generic operation reads that same attribute. One
+`callee_attribute` on an alternatives record applies to every branch.
 Composition rejects different target names for the same operation.
 
 ### Operation alternatives
@@ -240,10 +239,10 @@ spellings. Each alternative contains exactly one `shape` or `format`. Zirium
 tries them in listed order and records the selected branch for lowering. If all
 branches fail, it recovers the operation once and reports a format mismatch.
 
-Alternatives are explicit so an accidental duplicate operation remains an
-error. Identical ordered entries can be shared by multiple registry files. A
-different alternative or a different order is a conflict; file order never
-selects a definition.
+Alternatives are explicit so an accidental duplicate operation stays an error.
+Identical ordered entries can be shared across registry files, while a
+different alternative or order is a conflict; file order never selects a
+definition.
 
 ### Load and combine configurations
 
@@ -277,15 +276,15 @@ registry = zirium.DialectRegistry.from_config(common_config, vendor_config)
 ```
 
 Identical registrations shared across configurations are included once.
-Conflicting definitions and collisions between built-ins, shapes, and formats
-are errors. Duplicate explicit entries within one configuration are also errors.
-File order does not determine which definition wins.
+Conflicting definitions, collisions between built-ins, shapes, and formats, and
+duplicate explicit entries within one configuration are all errors. File order
+does not decide which definition wins.
 
 ### Compose a movable filesystem bundle
 
-A registry file may import other registry files. Each path is resolved relative
-to the file containing that `imports` entry, so the whole directory can move
-without changing either the process working directory or the manifest:
+A registry file may import other registry files. Each path resolves relative to
+the file declaring that `imports` entry, so the whole directory can move
+without changing either the working directory or the manifest:
 
 ```text
 registry/
@@ -305,24 +304,24 @@ registry/
 
 Load `registry/root.json` with `DialectRegistry.from_file`,
 `DialectRegistry::from_config_file`, or `zirium --registry`. Imported files are
-composed before the entries in the file that imports them. A canonical file is
-loaded once across different parents and repeated roots, which makes diamonds
-safe. Listing the same canonical child twice in one file is an error, including
-equivalent relative spellings or same-parent symlink aliases. Cycles are also
+composed before the entries in the importing file. A canonical file is loaded
+once across different parents and repeated roots, making diamond imports safe.
+Listing the same canonical child twice in one file is an error (including
+equivalent relative spellings or same-parent symlink aliases), and cycles are
 errors. Diagnostics include canonical file paths and import chains.
 
-The filesystem loader has limits for import depth, unique files, declared
-edges, and aggregate JSON bytes. Rust callers set `RegistryLoadOptions` and use
-`from_config_files_with_options`. Python's `from_file` accepts `max_depth`,
-`max_files`, `max_edges`, and `max_bytes`. The CLI spells these as
+The filesystem loader bounds import depth, unique files, declared edges, and
+aggregate JSON bytes. Rust callers pass `RegistryLoadOptions` to
+`from_config_files_with_options`; Python's `from_file` accepts `max_depth`,
+`max_files`, `max_edges`, and `max_bytes`; the CLI spells these as
 `--max-registry-depth`, `--max-registry-files`, `--max-registry-edges`, and
 `--max-registry-bytes`.
 
-`RegistryConfig.build` and `DialectRegistry.from_config` remain I/O-free and
-reject a model or dictionary with unresolved imports.
+`RegistryConfig.build` and `DialectRegistry.from_config` perform no I/O and
+reject any model or dictionary with unresolved imports.
 
-For package data, including a zipped Python package, pass the package and the
-root resource identifier without extracting it:
+For package data, including a zipped Python package, pass the package and root
+resource identifier without extracting it:
 
 ```python
 registry = zirium.DialectRegistry.from_package_resources(
@@ -330,21 +329,21 @@ registry = zirium.DialectRegistry.from_package_resources(
 )
 ```
 
-Imports use `/`-separated identifiers relative to their parent's identifier.
+Imports use `/`-separated identifiers relative to their parent identifier.
 Normalized identifiers define resource identity, so shared imports are read
-once and cycles are detected across equivalent spellings. `..` may move within
-the package but cannot cross its root. The same depth, unique-file, edge, and
-aggregate-byte options accepted by `from_file` are accepted here. Errors name
+once and cycles are detected across equivalent spellings. `..` may traverse
+within the package but cannot cross its root. The same depth, unique-file,
+edge, and aggregate-byte options from `from_file` apply here, and errors name
 the resource and import chain. The resulting registry owns all compiled
 definitions and does not retain the package reader or archive.
 
-Rust callers that have another resource system use
-`DialectRegistry::from_config_resources_with_options`. Its reader receives a
-normalized identifier and a byte limit and returns that resource's bytes. The
-native loader remains responsible for relative resolution, graph traversal,
-deduplication, cycles, composition, and budgets.
+Rust callers with another resource system use
+`DialectRegistry::from_config_resources_with_options`. The reader callback
+receives a normalized identifier and a byte limit and returns that resource's
+bytes, while the loader handles relative resolution, graph traversal,
+deduplication, cycle checks, composition, and budgets.
 
-Pydantic models validate structure without coercing types. The shared Rust
+Pydantic models validate structure without coercing types, and the shared Rust
 builder checks registered names, duplicates, and conflicts. In Python, invalid
 configurations raise `ValueError`, non-JSON-compatible dictionary values raise
 `TypeError`, and file I/O failures raise `OSError`. Loading does not retain the
@@ -361,52 +360,53 @@ zirium --registry examples/cli/registry.json \
 zirium --registry common.json --registry vendor.json -f inspect.zirium input.mlir
 ```
 
-Without registry or preset flags, the CLI uses baseline. Otherwise it combines
-the requested configurations. Registry files are UTF-8 JSON, read before MLIR;
-relative paths use the working directory. Stdin is reserved for MLIR. Registry
-errors produce no query output.
+Without registry or preset flags, the CLI uses baseline; otherwise it combines
+the requested configurations. Registry files are UTF-8 JSON, read before MLIR,
+with relative paths resolved from the working directory. Stdin is reserved for
+MLIR, and registry errors produce no query output.
 
 Options may precede or follow the query. Without `-f`, the first non-option
-argument is the query; later arguments are input paths. Use `--` before a path
-beginning with a dash.
+argument is the query and later arguments are input paths. Use `--` before a
+path beginning with a dash.
 
-The CLI can select or count recovered unknown custom operations. It rejects
+The CLI can select or count recovered unknown custom operations, but rejects
 other syntax errors and semantic lowering diagnostics. Semantic mutations
-require a complete document. `closure` also requires registered reference
-semantics. Function-like definitions and direct calls have built-in symbol
+require a complete document, and `closure` requires registered reference
+semantics. Function-like definitions and direct calls follow built-in symbol
 conventions; other vendor symbol uses must define their semantics in Rust.
 
-Output uses the selected-fragment printer, even when the selection contains the
+Output uses the selected-fragment printer even when the selection covers the
 whole input. See the [query language reference](query-language.md) for that
 output contract and [CLI examples](cli-examples.md) for worked commands.
 
 ## Use a registry in Rust
 
 `DialectRegistry::core()` and `DialectRegistry::baseline()` return the built-in
-registries. `DialectRegistry::from_name("stablehlo")` builds a bundled preset;
-`from_config_file` and `from_config_files` load JSON configurations.
-`RegistryConfig::from_json` followed by `build` constructs a registry from JSON text,
-and `DialectRegistry::declarative(...)` selects built-ins by name.
+registries. `DialectRegistry::from_name("stablehlo")` builds a bundled preset,
+`from_config_file` and `from_config_files` load JSON configurations,
+`RegistryConfig::from_json` followed by `build` parses JSON text directly, and
+`DialectRegistry::declarative(...)` selects built-ins by name.
 
-Caller-owned operation names must be registered through configured formats or
-shapes, such as `RegistryConfig` or `extend_operation_shapes(...)`.
+Register caller-owned operation names through configured formats or shapes such
+as `RegistryConfig` or `extend_operation_shapes(...)`.
 
 `operation_names()` enumerates static, shape-backed, and format-backed
 registrations. `operation_shape(name)` returns the `OperationShape` assigned to
-a shape-backed name. `call_target_attribute(name)` returns the target attribute
-for a registered direct call, if any. `declarative(...)` deliberately selects
-only built-in implementations.
+a shape-backed name, and `call_target_attribute(name)` returns the target
+attribute for a registered direct call, if any. `declarative(...)` selects
+built-in implementations only.
 
-Use the same registry for parsing, lowering, verification, editing, and
-`print_with_registry`. Unlike Python's parsed file, Rust's `ParsedFile` does not
-retain an owned registry. Text edits on registered syntax need
+Pass the same registry to parsing, lowering, verification, editing, and
+`print_with_registry`. Unlike Python's parsed file, Rust's `ParsedFile` does
+not retain an owned registry. Text edits on registered syntax need
 `apply_text_edits_with_registry`; `apply_text_edits` reparses with the empty
 registry.
 
 <a id="registry-contract-for-each-rust-stage"></a>
-The registry contract for each Rust stage is summarized here. A method described
-as “explicit” must receive the exact registry used to parse the source; the
-default is suitable only when the document uses no registered custom semantics.
+The table below summarizes the registry contract for each Rust stage. Any
+method marked "explicit" must receive the exact registry used to parse the
+source; the default is suitable only when the document uses no registered
+custom semantics.
 
 | Stage | Default or override | Methods affected |
 | --- | --- | --- |
@@ -418,8 +418,8 @@ default is suitable only when the document uses no registered custom semantics.
 | Editing | `apply_text_edits` reparses with `DialectRegistry::EMPTY`; use the explicit override for registered syntax. | `apply_text_edits`, `apply_text_edits_with_registry` |
 | Printing | Canonical printing is registry-independent; custom printing requires the explicit registry. | `canonical_bytes`, `print_with_registry` |
 
-For example, one custom-dialect workflow keeps one value in scope and passes it
-at every registry-taking boundary:
+A custom-dialect workflow keeps one registry in scope and passes it at every
+registry-taking boundary:
 
 ```rust
 use zirium::{
@@ -447,44 +447,43 @@ document.print_with_registry(
 
 The same rule applies after an edit: reparse with
 `apply_text_edits_with_registry(&edits, &registry)`, then lower, verify, query,
-and print with that registry again. A registry is not retained by Rust's
-`ParsedFile`, so keeping it in the caller is intentional.
+and print with that registry again.
 
-Symbol and dominance indexes are cached per document revision *and*
-`DialectRegistry::content_identity()`. Reusing a document with a different
-effective registry therefore rebuilds those indexes before answering the
-query; edits also invalidate them through the document revision. The use index
-does not depend on a registry. Do not rely on a prior query having populated an
-index for a different registry.
+Symbol and dominance indexes are cached per document revision and
+`DialectRegistry::content_identity()`. Querying a document with a different
+effective registry rebuilds those indexes before answering, and edits
+invalidate them through the document revision. The use index does not depend on
+a registry. Do not assume a prior query populated an index for a different
+registry.
 
 Rust callers can also construct static descriptors with parser, lowering,
-verification, and printing callbacks. Python does not expose those callbacks.
-See the [dialect API source](../crates/zirium/src/dialect.rs) for descriptor
+verification, and printing callbacks. Python does not expose those callbacks;
+see the [dialect API source](../crates/zirium/src/dialect.rs) for descriptor
 contracts.
 
 ## Verify and write semantic documents
 
-Shapes and format descriptions supply parsing and lowering conventions. They
-do not define a vendor operation's verifier, symbol-table rules, or custom
-printer. A `func_like` shape defines its `sym_name` in the enclosing symbol
-table, and a `call_like` shape declares a symbol use through `callee` or its
-configured `callee_attribute`. These conventions support direct-call traversal;
-other analyses may need additional semantics. Bundled presets also cover
-selected structural forms rather than complete dialect implementations.
+Shapes and format descriptions supply parsing and lowering conventions, not a
+vendor operation's verifier, symbol-table rules, or custom printer. A
+`func_like` shape defines its `sym_name` in the enclosing symbol table, and a
+`call_like` shape declares a symbol use through `callee` or its configured
+`callee_attribute`. Those conventions support direct-call traversal; other
+analyses may need additional semantics. Bundled presets likewise cover selected
+structural forms rather than full dialect implementations.
 
-`lower_strict()` rejects lowering errors; it does not replace
+`lower_strict()` rejects lowering errors, but it does not replace
 `document.verify_semantics()`. Best-effort lowering can return an incomplete
-document. Inspect its diagnostics and `semantically_complete` before editing or
-choosing an output path.
+document, so inspect its diagnostics and `semantically_complete` before editing
+or choosing an output path.
 
-In Python, choose output according to what you need:
+In Python, choose the output path that matches your contract:
 
-- `formatted_bytes()` normalizes indentation and spacing while retaining source
+- `formatted_bytes()` normalizes indentation and spacing while keeping source
   assembly where possible. Pass `assembly="generic"` on a semantic document to
   rewrite operations to quoted generic form. Formatting indentation must be
   between 1 and 256 spaces.
-- `custom_bytes()` prefers built-in assembly printers. Caller-defined shapes
-  print in generic form. Built-in printers also fall back to generic form when
+- `custom_bytes()` prefers built-in assembly printers, printing caller-defined
+  shapes in generic form. Built-in printers also fall back to generic form when
   they cannot faithfully represent the structure, properties, locations, typed
   constant attributes, or string-valued function and module names.
 - `canonical_bytes()` produces deterministic generic output.

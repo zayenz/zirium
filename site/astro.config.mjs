@@ -2,7 +2,7 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import zirql from '../assets/syntax/zirql.tmLanguage.json' with { type: 'json' };
 
-// Zirium's legacy surface uses hash comments, decimal numbers and no quoted
+// Zirium's legacy surface uses hash comments, decimal numbers, and no quoted
 // names or block comments. Keep these lexical distinctions local to the site;
 // highlighting does not determine the host's evaluator capabilities.
 const queryLanguage = {
@@ -35,7 +35,7 @@ export default defineConfig({
   site, base, trailingSlash: 'always',
   integrations: [starlight({
     title: 'Zirium',
-    description: 'Read, query and edit textual MLIR in Rust, Python and the command line, without linking LLVM.',
+    description: 'Read, query, and edit textual MLIR in Rust, Python, and the command line, without linking LLVM.',
     logo: { light: '../assets/zirium-logo-dark.svg', dark: '../assets/zirium-logo-light.svg', replacesTitle: true, alt: 'Zirium' },
     favicon: '/favicon.svg',
     customCss: ['./src/styles/custom.css'],
@@ -55,7 +55,7 @@ export default defineConfig({
         { label: 'Collections and reductions', link: 'https://zayenz.se/zirql/guides/library-collections/' },
         { label: 'Collection pipeline stages', link: 'https://zayenz.se/zirql/guides/library-pipelines/' },
         { label: 'Ordering and extrema', link: 'https://zayenz.se/zirql/guides/library-ordering/' },
-        { label: 'Grouping and neighbourhoods', link: 'https://zayenz.se/zirql/guides/library-grouping/' },
+        { label: 'Grouping and neighborhoods', link: 'https://zayenz.se/zirql/guides/library-grouping/' },
         { label: 'Functions and control flow', link: 'https://zayenz.se/zirql/guides/library-control/' },
         { label: 'Shared native composition', link: 'https://zayenz.se/zirql/guides/library-native/' },
         { label: 'JSON and Markdown rendering', link: 'https://zayenz.se/zirql/guides/library-rendering/' },

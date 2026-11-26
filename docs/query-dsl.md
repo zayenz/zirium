@@ -9,14 +9,15 @@ document. Rust and Python use the same expression tree and return native values.
 Queries are read-only; use the [textual language](query-language.md) for CLI
 queries and edits.
 
-Textual [positional comprehensions](query-language.md#positional-comprehensions)
-construct native Zirql values from explicit scalar projections. Rust callers
-can match `NativeValue::Constructed(report)` and inspect `report.value()` in a textual `Query`
-callback before rendering. The typed Rust and Python builders keep their
-existing operation handles, strings, counts, and maps. The
-[report builders](#constructed-report-builders) also construct shared values,
-comprehensions and correlated rows. [Native capture builders](#native-capture-builders)
-retain operations and exact SSA values before an explicit scalar projection.
+The typed Rust and Python builders return native operation handles, strings,
+counts, and maps directly. [Constructed report builders](#constructed-report-builders)
+build shared Zirql values, comprehensions, and correlated rows from explicit
+scalar projections, while [native capture builders](#native-capture-builders)
+retain operations and exact SSA values until you project them to scalars. In a
+textual `Query` callback, Rust callers can also match
+`NativeValue::Constructed(report)` and inspect `report.value()` before
+rendering; see [positional comprehensions](query-language.md#positional-comprehensions)
+for the textual form.
 
 ## Start a query
 
@@ -61,9 +62,9 @@ and uses it automatically.
 
 ## Required scalar inputs
 
-A typed request carries root declarations through composition, erasure and
-conversion to a report expression. Attach declarations with `with_parameters`
-and supply native scalar values at evaluation:
+A typed request carries root parameter declarations through composition,
+erasure, and conversion to a report expression. Attach declarations with
+`with_parameters` and supply native scalar values at evaluation:
 
 ```rust
 use zirium::query::{ConstructedValue, EvaluationLimits, Located,
@@ -84,11 +85,11 @@ assert_eq!(result.value(), &ConstructedValue::Integer(2));
 ```
 
 Root declarations are visible throughout the builder request. Identical
-metadata shared by composed expressions is retained once; conflicting
-metadata reaches admission and fails. A local scope or projection cannot
-shadow a root declaration. `op_expr(ReportExpr::name("operation_name"))`
-checks a supplied string. Rust also has `head_expr`, `tail_expr`, `attr_expr`,
-`defs_at_expr` and `users_at_expr` for shared scalar expressions.
+metadata shared by composed expressions is deduplicated; conflicting metadata
+reaches admission and fails. A local scope or projection cannot shadow a root
+declaration. `op_expr(ReportExpr::name("operation_name"))` checks a supplied
+string. Rust also provides `head_expr`, `tail_expr`, `attr_expr`,
+`defs_at_expr`, and `users_at_expr` for shared scalar expressions.
 
 Python report requests use the same declarations and admission:
 
@@ -101,29 +102,30 @@ query = report(ReportExpr.name("minimum_ops")).with_parameters(
 assert document.query(query, parameters={"minimum_ops": 2}) == 2
 ```
 
-Declaration types are `"int"`, `"string"` and `"bool"`; inputs are actual Python
-`int`, `str` and `bool` values. Booleans remain Boolean values rather than integer
-inputs. Integers must fit signed 64 bits; overflow raises `OverflowError`.
-Unsupported value kinds raise `TypeError`. Strings remain exact data.
-Conversion, admission, evaluation and native result conversion spend the same
-request allowance, including input names and string bytes.
+Declaration types are `"int"`, `"string"`, and `"bool"`, matching Python `int`,
+`str`, and `bool` inputs. Booleans stay Boolean values rather than coercing to
+integers. Integers must fit in signed 64 bits; overflow raises `OverflowError`,
+and unsupported value kinds raise `TypeError`. Strings stay exact data.
+Conversion, admission, evaluation, and native result conversion draw from the
+same request allowance, including input names and string bytes.
 
-Every declaration needs one input; missing or extra inputs and type mismatches
-fail before native document work. Existing evaluation methods supply an empty
-input set. For parsed Rust requests, `Query::parameters()` exposes declarations,
-`Query::evaluate_with_parameters` accepts typed scalar pairs, and
+Every declaration needs one input; missing inputs, extra inputs, and type
+mismatches fail before document work begins. Standard evaluation methods supply
+an empty input set. For parsed Rust requests, `Query::parameters()` exposes
+declarations, `Query::evaluate_with_parameters` accepts typed scalar pairs, and
 `evaluate_with_parameters_and_budget` accepts `ParameterInputs::Typed` or
 `ParameterInputs::Cli` with the caller's budget. Library emission callbacks
-retain their existing behavior; callers buffer emissions when a later failure
-must discard earlier output. The CLI already buffers complete requests.
+emit incrementally, so callers that need all-or-nothing output should buffer
+emissions until evaluation succeeds. The CLI buffers the full request before
+writing.
 
-Text queries also accept shared predicate arguments, for example
+Text queries also accept shared predicate arguments, such as
 `filter(p => one(p | names) == "example.make")` and
 `filter(one(_ | names) == "example.make")`. The
 [predicate reference](query-language.md#predicates-and-filtering) covers
-constructed filters, destructuring and native candidate scopes. Rust and
-Python builders keep their typed native predicates; textual arguments require
-no host-language callable or closure.
+constructed filters, destructuring, and native candidate scopes. Typed Rust and
+Python builders use native predicate values; textual arguments require no
+host-language callable or closure.
 
 ## Compose predicates and streams
 
@@ -182,16 +184,16 @@ item limits. For accumulating transitive users, use
 `MapQuery` returns ordered `Vec<(String, T)>` entries in Rust and a Python
 `dict` in insertion order. `sort_by_value()` stably orders ordinary data values;
 `sort()` orders keys. Both return a dictionary query, as do `reverse()`,
-`head(n)` and `tail(n)`. Equal values retain their current order, including
+`head(n)`, and `tail(n)`. Equal values keep their current order, including
 after reversal. `head_expr` and `tail_expr` accept a `ReportExpr` bound.
 
 `reachable()` treats an unregistered operation as a retained leaf by default;
 it does not follow that operation's regions, operands, successors, or symbol
-references. Other queued operations are still processed. Pass `strict=True` to
-`Document.query` to reject such an operation by name. Known malformed calls,
-missing or external callees, and unsupported registered references remain
-errors. `closure()` and `fixpoint(input().closure())` always use strict
-reference semantics.
+references, while traversal continues through other queued operations. Pass
+`strict=True` to `Document.query` to reject such an operation by name. Known
+malformed calls, missing or external callees, and unsupported registered
+references are errors in both modes. `closure()` and
+`fixpoint(input().closure())` always use strict reference semantics.
 
 ## Nested queries and native maps
 
@@ -226,19 +228,19 @@ let report = functions.map_by(
 let histograms = document.query(&report)?; // Vec<(String, Vec<(String, usize)>)>
 ```
 
-`one()` requires exactly one string and returns a scalar. Missing or multiple
-strings are errors. `map_by` rejects duplicate keys. String `tally()` combines equal strings and returns their occurrence counts
-in first-occurrence order. Operation, type and attribute queries also expose
-`tally()`, returning retained dictionaries through the existing erased Rust
-`QueryOutput`. Python uses the existing `MapQuery` wrapper. Non-string keys
-convert to tagged entry pairs containing actual native values; string keys
-keep ordinary dictionaries.
-`map_by` retains input order. Empty inputs produce empty maps.
+`one()` requires exactly one string and returns a scalar; missing or multiple
+strings are errors. `map_by` rejects duplicate keys. String `tally()` combines
+equal strings and returns their occurrence counts in first-occurrence order.
+Operation, type, and attribute queries also expose `tally()`, returning retained
+dictionaries through Rust's erased `QueryOutput` and Python's `MapQuery`
+wrapper. Non-string keys convert to tagged entry pairs containing native values,
+while string keys stay ordinary dictionaries. `map_by` preserves input order,
+and empty inputs produce empty maps.
 
 Map values can also be operation selections, type or attribute selections,
-strings, scalar strings, counts, or nested maps. Operations remain usable handles;
-there is no conversion through JSON. Build larger reports with normal Python or
-Rust data structures.
+strings, scalar strings, counts, or nested maps. Operations stay usable handles
+with no conversion through JSON, so you can assemble larger reports with normal
+Python or Rust data structures.
 
 To retain operations based on a relationship:
 
@@ -250,17 +252,17 @@ with_add_users = matmuls.where_exists(
 ```
 
 `where_exists` accepts an operation query and keeps an input operation when that
-query returns a nonempty selection. It preserves the original operations,
-order and duplicates. A complete empty relation rejects its subject; unresolved
+query returns a nonempty selection, preserving the original operations, order,
+and duplicates. A complete empty relation rejects its subject; unresolved
 relations and nested errors fail. The text form is `where_exists(users |
 filter(op("stablehlo.add")))`. Relations are pure and are checked even when the
 outer input is empty.
 
-`sort_by`, `min_by`, `max_by`, `min_all_by`, and `max_all_by` accept scalar string
-or count queries. For example, `functions.sort_by(input().children().count())`
-sorts by direct child count. Sorting is stable; single extrema retain the first
-tie, and all-extrema retain every tie. Empty extrema retain an empty native
-selection with its admitted kind, element declaration and owner.
+`sort_by`, `min_by`, `max_by`, `min_all_by`, and `max_all_by` accept scalar
+string or count queries. For example, `functions.sort_by(input().children().count())`
+sorts by direct child count. Sorting is stable; single extrema keep the first
+tie, and all-extrema keep every tie. Empty extrema return an empty native
+selection with its admitted kind, element declaration, and owner.
 
 ## Projections and editing
 
@@ -299,7 +301,7 @@ Evaluated selections keep their membership, while their handles refer to live
 objects and reflect later edits. Accessing deleted or invalidated objects raises
 a stale-handle error. Scalars and strings keep their evaluated values.
 
-Select first, then use the existing edit transaction:
+Select first, then mutate inside an edit transaction:
 
 ```python
 selected = document.query(ops().filter(has_attr("analysis.tag")))
@@ -340,35 +342,32 @@ Nested expressions and predicates have a 64-level limit; flat
 pipelines, boolean chains, and set chains do not consume a level per term.
 Excessive nesting is reported when the expression is evaluated.
 
-Ordinary and diff programs use Zirql's statement order, immutable bindings,
-groups, sets and composition steps. Ordinary text
-and diff text programs use `zirql::read_program` for function collection,
-parameters, pattern lets and separators. The ordinary adapter preserves the
-public parser's statements, final expression and parameter positions; typed
-builders continue to construct that frontend model directly. Zirium retains
-legacy bindings, `do` and native output policy.
-The legacy binding reader accepts a single `=` and leaves `==` to the
-expression reader. Queries parsed with `Query::parse("let n=1; n == 1")` or
-`Query::parse("let n=1; report n == 1")` both evaluate to the Boolean `true`.
+Ordinary and diff text programs share Zirql's statement order, immutable
+bindings, groups, sets, and composition steps, parsing function declarations,
+parameters, pattern `let` bindings, and separators through `zirql::read_program`.
+Typed builders construct the same frontend model directly. Zirium also accepts
+single-`=` `let` bindings and `do` statements alongside its native output
+policy; single `=` binds a variable while `==` stays an equality check, so
+`Query::parse("let n=1; n == 1")` and `Query::parse("let n=1; report n == 1")`
+both evaluate to `true`.
 
-Filter, match, ordering, mapping, existence, fixed-point and path bodies prepare
-through the shared runner. Each selector and existence relation receives one
-subject; a fixed point receives the complete
-selection. Match clauses keep their original input and earlier named captures.
-Native hooks retain MLIR identity, result shape and the diff side. Typed diff
-fixed-point bodies and navigation use the same active allowance. The textual
-`Query` API also accepts `evaluate_with_program_limits`;
-`--max-results` exposes its aggregate allowance
-in the CLI. Typed expression APIs retain their existing limits and native values.
-See [query language limits](query-language.md) for the
-aggregate units and the caller-owned printing boundary.
+Filter, match, ordering, mapping, existence, fixed-point, and path bodies
+prepare through the shared runner. Selectors and existence relations receive
+one subject at a time, fixed points receive the complete selection, and match
+clauses keep their original input along with earlier named captures. Native
+hooks enforce MLIR identity, result shape, and diff side, and typed diff
+fixed-point bodies and navigation draw from the same active allowance. The
+textual `Query` API exposes `evaluate_with_program_limits` (`--max-results` in
+the CLI), while typed expression APIs use `EvaluationLimits` and return native
+values. See [query language limits](query-language.md) for aggregate units and
+the caller-owned printing boundary.
 
 Text parsing returns `query::QueryError` with an owned `String` message and a
-query byte position. `query::parser::Diagnostic` also owns its message; it is
-`Clone` and no longer `Copy`. Its `message(&self) -> &str` and `range(&self)`
-accessors borrow the diagnostic. Direct `QueryError` construction supplies a
-`String`, for example `message: "invalid query".into()`. Ownership lets detailed
-shared errors survive parsing without replacing them with a generic message.
+query byte position. `query::parser::Diagnostic` also owns its message (`Clone`,
+not `Copy`) and exposes borrowed `message(&self) -> &str` and `range(&self)`
+accessors, so detailed shared diagnostics survive parsing intact. Direct
+`QueryError` construction takes an owned `String`, such as
+`message: "invalid query".into()`.
 
 Evaluation returns `EvaluationError` in Rust and raises `ValueError` in Python.
 Python rejects invalid argument types with `TypeError`. Evaluation runs in Rust
@@ -377,58 +376,60 @@ queries cannot contain Python callbacks, edits, or emitters.
 
 Typed diff builders start with `changes()`. A `ChangeQuery` accepts ordinary and
 change predicates; `.before()` and `.after()` return side-scoped operation
-queries. Rust returns `DiffOperationSelection` rather than bare operation IDs.
-Python resolves those selections to wrappers backed by immutable snapshots.
-Use `diff_op_input()` to build a relative fixed-point body, for example
+queries. Rust returns `DiffOperationSelection` rather than bare operation IDs,
+and Python resolves those selections to wrappers backed by immutable snapshots.
+Use `diff_op_input()` to build a relative fixed-point body, such as
 `changed_ops.fixpoint(diff_op_input().slice())`. Diff value projections include
 `names()`, `attr(...)`, `result_types()`, and `operand_types()`.
-`DiffProgram::evaluate_with_parameters` accepts typed scalar inputs;
+`DiffProgram::evaluate_with_parameters` accepts typed scalar inputs,
 `evaluate_with_parameters_and_budget` accepts `zirql::ParameterInputs` and one
-request budget. `parameters()` exposes the parameter declarations. Native function
-signatures use `Change`, `BeforeOperation` and `AfterOperation`, preserving
-comparison and side admission. See [semantic diff](semantic-diff.md) for a
-parameterized text report and the native builder examples.
+request budget, and `parameters()` exposes the parameter declarations. Native
+function signatures use `Change`, `BeforeOperation`, and `AfterOperation`,
+preserving comparison and side admission. See [semantic diff](semantic-diff.md)
+for a parameterized text report and native builder examples.
 
 ## Constructed report builders
 
 `OpQuery::project` returns a `ReportQuery` whose native result is
 `ConstructedReport`. `bound_ops` names a saved native selection or a projection
-subject. `ReportExpr` contains the shared value tree; construction reads no
+subject. `ReportExpr` holds the shared value tree; construction reads no
 document and accepts no query-source strings or evaluator callbacks.
 
 Textual reports and typed builders produce Zirql's located `Value`,
-`Projection` and composition steps directly. Each request registers its functions with one
-`PreparedFunctions` unit, including requests with no function declarations.
-`prepare_expression` checks the written bodies and retains their result kinds;
-`evaluate_expression` supplies the current bindings, relative input and cumulative
-budget. Zirium's native stages retain their MLIR payloads and ownership checks.
+`Projection`, and composition steps directly. Each request registers its
+functions with one `PreparedFunctions` unit, including requests with no
+function declarations. `prepare_expression` checks the written bodies and
+retains their result kinds; `evaluate_expression` supplies the current bindings,
+relative input, and cumulative budget. Zirium's native stages keep their MLIR
+payloads and ownership checks.
 
-Native tuples, capture records and positional sequences expose ordinary data to
-the same [infix admission](https://zayenz.se/zirql/guides/library-operators/#equality)
+Native tuples, capture records, and positional sequences expose ordinary data
+to the same [infix admission](https://zayenz.se/zirql/guides/library-operators/#equality)
 as constructed report values. Equality checks compatible underlying types before
-returning an unequal result; relations require numbers. Explicit optional and
-empty sequence declarations survive native wrapping. Admission of deferred
-values occurs only when that comparison executes. MLIR handles retain exact
-native identity and require the existing explicit scalar projections where needed.
+returning an unequal result; ordering relations require numbers. Explicit
+optional and empty sequence declarations survive native wrapping, and deferred
+values are checked only when that comparison executes. MLIR handles keep exact
+native identity and need explicit scalar projections where scalar values are
+expected.
 
 Projection fields are checked before enumerating subjects, so an empty selection
-retains its declared row schema and still rejects invalid fields. The shared
+keeps its declared row schema and still rejects invalid fields. The shared
 [projection contract](https://zayenz.se/zirql/guides/host-integration/#correlated-native-projection)
 owns field scope and scalar construction; the builder below supplies the native
 operation selection.
 
 The ordinary textual report frontend projects saved scalar streams and counts
-through `NativeQuery`. Function-capable bodies use `NativeValue` to retain
-admitted handles as well as scalar results. Both forms execute in the same
-prepared unit; report-only positions still require an explicit scalar projection
-of native handles.
+through `NativeQuery`, while function-capable bodies use `NativeValue` to retain
+admitted handles alongside scalar results. Both execute in the same prepared
+unit; report-only positions require an explicit scalar projection of native
+handles.
 
-Core collection steps handle `count`, bounds, `unique` and `tally`, and core
-ordering handles `sort`. They preserve the admitted native or constructed shape.
-Zirium supplies exact operation, type and attribute identities and retains
-empty native selections with their admitted kind and element declaration. Native navigation keeps its document ownership
-checks. A plain native count or selection keeps its work and stream limits;
-attaching a prepared unit does not require an aggregate result allowance.
+Core collection steps handle `count`, bounds, `unique`, and `tally`, and core
+ordering handles `sort`, preserving the admitted native or constructed shape.
+Zirium supplies exact operation, type, and attribute identities, keeps empty
+native selections with their admitted kind and element declaration, and enforces
+document ownership on native navigation. A plain native count or selection uses
+its work and stream limits without requiring an aggregate result allowance.
 
 ```rust
 use zirium::query::{ReportExpr, bound_ops, op, ops};
@@ -442,22 +443,22 @@ let native_report = document.query(&rows)?;
 let value = native_report.value();
 ```
 
-StringQuery, scalar-string queries, CountQuery and ReportQuery convert explicitly
-to ReportExpr. Scalar literals, arrays, records, field/index access, generator
-clauses, reducers and requirements all use the shared evaluator. `ReportGenerator`
-constructs `in` or immutable binding clauses. `ReportExpr::scope` binds values
-in order and returns one head through these same clauses. `op_expr` accepts a
-checked string expression while the ordinary `op("name")` builder remains
-available.
-Python converts constructed lists, tuples and sets to ordered lists. Ordinary
+`StringQuery`, scalar-string queries, `CountQuery`, and `ReportQuery` convert
+explicitly to `ReportExpr`. Scalar literals, arrays, records, field/index
+access, generator clauses, reducers, and requirements all use the shared
+evaluator. `ReportGenerator` constructs `in` or immutable binding clauses, and
+`ReportExpr::scope` binds values in order and returns one head through those
+same clauses. `op_expr` accepts a checked string expression alongside the
+literal `op("name")` builder.
+
+Python converts constructed lists, tuples, and sets to ordered lists. Ordinary
 string-key dictionaries become Python dictionaries; general dictionaries use
 `{"kind": "dictionary", "entries": [{"key": key, "value": value}]}` so nested
-collection keys do not require Python hashability. The Rust value retains its
-collection kind until conversion. The Python builders retain their existing
-constructors; general set and dictionary literals are available through the
-textual language and the shared Rust value API.
-`attr(name)` follows the textual attribute-spelling projection; `string_attr(name)`
-continues to require and decode a string attribute.
+collection keys do not need to be hashable in Python. Rust retains each
+collection kind until conversion. General set and dictionary literals are
+available through the textual language and the shared Rust value API.
+`attr(name)` follows the textual attribute-spelling projection, whereas
+`string_attr(name)` requires and decodes an MLIR string attribute.
 
 Typed constructed requests select aggregate limits automatically.
 `evaluate_with_program_limits` accepts explicit limits, and
@@ -465,12 +466,12 @@ Typed constructed requests select aggregate limits automatically.
 conversion. Native handles stay document-owned; report values carry their query
 location. Render explicitly with `ConstructedReport`'s budgeted JSON methods,
 or call `QueryOutput::to_json_with_budget(document, budget)` for mixed native
-reports. Both use Zirql's shared ordinary codec and container traversal. Nominal
-members and keyed arrays use tagged fallback, retaining member names and complete
-axes. Native descriptors and document envelopes remain Zirium projections.
-Python converts constructed data through that same codec to ordinary Python
-lists, dictionaries and scalars; native operation, SSA, type and attribute results
-retain their document-owning wrappers.
+reports. Both use Zirql's shared ordinary codec and container traversal: nominal
+members and keyed arrays use tagged fallback that preserves member names and
+complete axes, while native descriptors and document envelopes stay Zirium
+projections. Python converts constructed data through that same codec to
+ordinary Python lists, dictionaries, and scalars, while native operation, SSA,
+type, and attribute results stay document-owning wrappers.
 
 Python mirrors this surface through `zirium.query`:
 
@@ -485,41 +486,42 @@ rows = ops().filter(op("func.func")).project("f", {
 result = document.query(report(require(True, E(rows), "stop")))
 ```
 
-Document.query returns Python bool/int/float/string/list/dict data directly,
-with record insertion order. ReportExpr also accepts scalar-query wrappers and
-nested list/dict construction. ReportGenerator and ReportExpr.comprehension
-supply value generators; `.sum()`, `.length()`, `.forall()` and `.exists()`
-reduce arrays. `ReportExpr::group_by("field")` in Rust and `.group_by("field")`
-in Python group positional records through the shared evaluator. Groups contain
-`key` and `items`, with first-seen keys and original row order and duplicates.
-The [grouping language reference](query-language.md#stable-record-groups) defines
-supported keys and failures.
+`Document.query` returns Python `bool`, `int`, `float`, `str`, `list`, and
+`dict` data directly, preserving record insertion order. `ReportExpr` also
+accepts scalar-query wrappers and nested list or dict construction.
+`ReportGenerator` and `ReportExpr.comprehension` supply value generators, and
+`.sum()`, `.length()`, `.forall()`, and `.exists()` reduce arrays.
+`ReportExpr::group_by("field")` in Rust and `.group_by("field")` in Python
+group positional records through the shared evaluator into `key` and `items`
+entries, preserving first-seen keys as well as original row order and
+duplicates. The [grouping language reference](query-language.md#stable-record-groups)
+defines supported keys and failures.
 
-Reuse the function rows above, whose `matches` field counts `arith.addi`
-operations. Rust returns a native `ConstructedReport`:
+Reusing the function rows above, whose `matches` field counts `arith.addi`
+operations, Rust returns a native `ConstructedReport`:
 
 ```rust
 let grouped = document.query(&zirium::query::report(ReportExpr::from(rows).group_by("matches")))?;
 let value = grouped.value();
 ```
 
-The corresponding Python call returns ordered list/dict data:
+The corresponding Python call returns ordered list and dict data:
 
 ```python
 result = document.query(report(E(rows).group_by("matches")))
 ```
 
 With the [function fixture](cli-examples.md#group-functions-by-match-count),
-both obtain key `1` with `double`/`mix`, then key `0` with `plain`.
-Python conversion spends the remaining request budget before
-allocating collections. Ordinary operation/type/attribute results retain their
-existing semantic wrappers.
+both produce key `1` with `double`/`mix`, then key `0` with `plain`.
+Python conversion spends the remaining request budget before allocating
+collections, and ordinary operation, type, and attribute results keep their
+semantic wrappers.
 
 ## Transform report data
 
-The methods in this section accept shared expressions
-and patterns; they do not execute Rust or Python callbacks. Functions and
-parameter declarations compose with the existing report metadata.
+The methods in this section accept shared expressions and patterns; they do not
+execute Rust or Python callbacks. Function and parameter declarations compose
+through the report metadata.
 
 ```python
 import zirium
@@ -555,19 +557,20 @@ assert result[0]["operation"].name == "example.seed"
 assert result[0]["amount"] == 2
 ```
 
-`ReportExpr.native(query)` retains native operations, SSA values or captures
-without converting them to JSON. Python results keep document-owning wrappers.
-An ordinary native selection keeps its existing kind; constructing an array of
-native records produces positional report data. Rust exposes the same methods:
-`map(pattern, body)`, `flat_map(pattern, body)`, `windows(size)`, `runs_by(field)`,
-`with_fields(fields)` and `align(after, field)`. `ReportGenerator::in_pattern`
-accepts a located `Pattern`, a source, an optional filter and the selective
-`case` flag. Existing `in_values` generators remain strict.
+`ReportExpr.native(query)` retains native operations, SSA values, or captures
+without converting them to JSON, and Python results keep document-owning
+wrappers. An ordinary native selection keeps its native kind; constructing an
+array of native records produces positional report data. Rust exposes the same
+methods: `map(pattern, body)`, `flat_map(pattern, body)`, `windows(size)`,
+`runs_by(field)`, `with_fields(fields)`, and `align(after, field)`.
+`ReportGenerator::in_pattern` accepts a located `Pattern`, a source, an
+optional filter, and the selective `case` flag, while `in_values` generators
+stay strict.
 
 Zirql enumerates children and maps payloads. Zirium's normalization callback
-handles retained expression wrappers; native-root discovery decomposes only
-host stages. Native type conversion, operation ownership, coordinates and
-read-only admission remain in Zirium.
+handles retained expression wrappers, native-root discovery decomposes only
+host stages, and native type conversion, operation ownership, coordinates, and
+read-only admission stay in Zirium.
 
 ## Bounded native path builders
 
@@ -582,12 +585,12 @@ let paths = ops().filter(op("arith.muli"))
 let native = document.query(&paths)?;
 ```
 
-`paths` returns `CaptureQuery`; `native` is `CaptureMatches`. On
-`examples/cli/function-report.mlir`, its one row retains the native `mix`
+`paths` returns `CaptureQuery`, and `native` is `CaptureMatches`. On
+`examples/cli/function-report.mlir`, its single row retains the native `mix`
 operations `[arith.muli, arith.addi, func.return]`. The row's `source` and `sink`
-are singleton selections, and `steps` is `NativeValue::OperationSequence`.
-It remains a sequence for a zero-edge witness. Native IDs and source ranges
-remain available before rendering.
+are singleton selections, and `steps` is `NativeValue::OperationSequence` (still
+a sequence for a zero-edge witness). Native IDs and source ranges stay available
+before rendering.
 
 Python supplies the supported edge name explicitly:
 
@@ -602,22 +605,22 @@ rows = document.query(paths.project("p", {"steps": capture_ops("p", "steps").nam
 ```
 
 Python path rows are dictionaries with native `SemanticOperation` endpoints
-and a list of native `SemanticOperation` steps. Those wrappers retain their
-document owner. Ordinary singleton capture fields keep their existing wrapper,
+and a list of native `SemanticOperation` steps, retaining their document owner.
+Ordinary singleton capture fields keep their single-operation wrapper,
 including fields named `steps`. Negative or overflowing Python bounds fail
 before document evaluation.
 
 The target accepts ordinary predicates. Root parameter declarations survive
-path reuse, erasure, nesting and projection; dynamic target arguments use the
-existing typed parameter admission. `PathEdge::Users` enumerates direct SSA
-users in result/use-site order. The bound counts edges, matching roots produce
-`[source]`, and equal-length alternatives follow that order. No witness within
-the bound does not prove global disconnection.
+path reuse, erasure, nesting, and projection, and dynamic target arguments use
+typed parameter admission. `PathEdge::Users` enumerates direct SSA users in
+result and use-site order. The bound counts edges, matching roots produce
+`[source]`, and equal-length alternatives follow that order. Finding no witness
+within the bound does not prove global disconnection.
 
-Paths use the active aggregate budget for traversal, copies, projection and
-Python conversion. Library callers can retain an explicit
-`Budget::for_program(ProgramLimits { ... })`; `EvaluationLimits` keeps its
-per-stream and work ceilings. Paths remain read-only and are unavailable on diff
+Paths draw from the active aggregate budget for traversal, copies, projection,
+and Python conversion. Library callers can pass an explicit
+`Budget::for_program(ProgramLimits { ... })`, while `EvaluationLimits` controls
+per-stream and work ceilings. Paths are read-only and unavailable on diff
 queries.
 
 ## Order constructed values
@@ -626,8 +629,9 @@ queries.
 positional scalars or records. Pass `false` for ascending and `true` for
 descending; ties keep input order in both directions. Python provides the same
 methods with keyword-only `descending=False`. The four extrema methods are
-`.min()`, `.max()`, `.min_by("field")` and `.max_by("field")`. Empty input returns
-absence (`None` in Python), and the first tied input wins. Original rows stay intact; the builders retain function and parameter
+`.min()`, `.max()`, `.min_by("field")`, and `.max_by("field")`. Empty input
+returns absence (`None` in Python), and the first tied input wins. Original
+rows stay intact, and the builders preserve function and parameter
 declarations.
 
 ```rust
@@ -650,18 +654,18 @@ empty_default = report(E([]).min().default(0))
 ```
 
 The [shared ordering entry](https://zayenz.se/zirql/guides/library-ordering/)
-defines structural keys, selector errors, empty results and ties. Use an explicit
-lookup/default field when missing storage should supply a key. Native `OpQuery`
-and map builders retain their existing selector API and document ownership.
-The [MLIR recipe](query-language.md#sort-constructed-rows-and-select-extrema)
+defines structural keys, selector errors, empty results, and ties. Use an
+explicit lookup and default field when missing storage should supply a key.
+Native `OpQuery` and map builders keep their selector API and document
+ownership. The [MLIR recipe](query-language.md#sort-constructed-rows-and-select-extrema)
 runs the same constructed report through the text frontend.
 
 ## Optional report values
 
-`ReportExpr::null()` constructs absence in Rust. The direct `.occurs()`,
-`.absent()`, `.lookup(key)`, `.has_key(key)` and `.default(fallback)` methods
-build the same nodes as the textual language. They retain required parameter
-metadata from both operands, including skipped fallbacks.
+`ReportExpr::null()` constructs absence in Rust. The `.occurs()`, `.absent()`,
+`.lookup(key)`, `.has_key(key)`, and `.default(fallback)` methods build the
+same nodes as the textual language and retain required parameter metadata from
+both operands, including skipped fallbacks.
 
 ```rust
 use zirium::query::{ReportExpr as E, report};
@@ -675,7 +679,7 @@ let query = report(E::record([
 let result = document.query(&query)?;
 ```
 
-Python accepts `None` in report scalars, lists and dictionaries and returns it
+Python accepts `None` in report scalars, lists, and dictionaries and returns it
 for stored absence. The corresponding methods accept ordinary report inputs:
 
 ```python
@@ -694,21 +698,22 @@ assert result == {
 }
 ```
 
-Lookup misses return absence, while wrong key/container types and strict missing
-access still fail. Default evaluates its fallback only for absence; zero,
-false and empty containers remain present. Scope, purity and known-type checks
-still cover both operands. See the [textual optional report](query-language.md#optional-fields-and-lazy-defaults)
-for inline/file usage and the reusable report fixture with a native projection.
-Required external parameters continue to accept int/string/bool only; passing
-`None` as a parameter fails before execution. Optional report values add no new
-MLIR semantics or edit format.
+Lookup misses return absence, while wrong key or container types and strict
+missing access fail. `default` evaluates its fallback only for absence; zero,
+`false`, and empty containers count as present. Scope, purity, and known-type
+checks cover both operands. See the
+[textual optional report](query-language.md#optional-fields-and-lazy-defaults)
+for inline and file usage and the reusable report fixture with a native
+projection. Required external parameters accept `int`, `string`, and `bool`
+only; passing `None` as a parameter fails before execution.
 
 ## Native capture builders
 
 `SsaQuery` and `CaptureQuery` retain native SSA values and capture rows.
-`OpQuery::operand` returns one exact `ValueId`; `CaptureQuery` returns `CaptureMatches`, whose
-`rows()` expose ordered native records and whose `range()` retains the query
-location. Neither result is a constructed scalar value.
+`OpQuery::operand` returns one exact `ValueId`; `CaptureQuery` returns
+`CaptureMatches`, whose `rows()` expose ordered native records and whose
+`range()` preserves the query location. Neither result is a constructed scalar
+value.
 
 Build the [native capture example](query-language.md#native-ssa-captures) with
 concrete immutable clauses:
@@ -740,12 +745,13 @@ let full = report(E::scope(
 let result = document.query(&full)?;
 ```
 
-On the original function fixture, `native` contains one row with fields `add`,
-`lhs` and `rhs`; the SSA handles are equal. `result` contains only the `double`
-addition and count 1. `bound_ops` and `bound_ssa` refer to earlier captures.
-`capture_ops(subject, field)` and `capture_ssa(subject, field)` select a field
-from a projection's native record and check its promised kind, even when the
-capture collection is empty. Match guards combine with `&`, `|` and `!` in Rust.
+On the function fixture, `native` contains one row with fields `add`, `lhs`,
+and `rhs`, where the two SSA handles are equal. `result` contains only the
+`double` addition and count `1`. `bound_ops` and `bound_ssa` refer to earlier
+captures. `capture_ops(subject, field)` and `capture_ssa(subject, field)`
+select a field from a projection's native record and check its promised kind,
+even when the capture collection is empty. Match guards combine with `&`, `|`,
+and `!` in Rust.
 
 Python mirrors these builders with `.from_` and `.where_`:
 
@@ -779,34 +785,34 @@ result = document.query(full)
 ```
 
 Python returns a list of dictionaries in capture-field order. Operation fields
-are `SemanticOperation` wrappers and SSA fields are existing `SemanticValue`
-wrappers, retaining their owning document. A standalone `SsaQuery` returns one
-`SemanticValue`. Match guards combine with `&`, `|` and `~`; converting one to
-`bool` raises `TypeError`.
+are `SemanticOperation` wrappers and SSA fields are `SemanticValue` wrappers,
+both retaining their owning document. A standalone `SsaQuery` returns one
+`SemanticValue`. Match guards combine with `&`, `|`, and `~`; converting one
+to `bool` raises `TypeError`.
 
-Capture builders retain root parameter declarations through reuse, erasure,
-nesting and projection. Attach declarations with `CaptureQuery.with_parameters`
-and supply values through the existing evaluation methods. Parsing, matching,
-native copies, scalar projection and Python conversion spend one request
-allowance. Invalid scope, native types, fields and effects fail before
+Capture builders carry root parameter declarations through reuse, erasure,
+nesting, and projection. Attach declarations with `CaptureQuery.with_parameters`
+and supply values through the standard evaluation methods. Parsing, matching,
+native copies, scalar projection, and Python conversion spend one request
+allowance. Invalid scope, native types, fields, and effects fail before
 enumeration, including for empty sources and unchosen Boolean branches.
 `operand` requires one operation and a resolved operand; `same_value` compares
 the full result or block-argument identity rather than its defining operation.
-Native captures remain read-only and are unavailable on the diff surface.
+Native captures are read-only and unavailable on the diff surface.
 
 ## Destructuring reports
 
-Rust exposes shared `Pattern`, `PatternKind` and `Located` values.
+Rust exposes shared `Pattern`, `PatternKind`, and `Located` values.
 `ReportExpr::tuple` preserves tuple shape; `ReportExpr::block` takes ordered
-`(Pattern, ReportExpr)` bindings and a final value. `ReportExpr::value_match`
+`(Pattern, ReportExpr)` bindings and a final value; `ReportExpr::value_match`
 takes a subject and `ReportMatchArm { pattern, guard, value }` arms.
-`FunctionDefinition::with_patterns` accepts `PatternParameter` declarations;
-`FunctionDefinition::new` retains its name-only parameter signature. The
+`FunctionDefinition::with_patterns` accepts `PatternParameter` declarations,
+while `FunctionDefinition::new` takes name-only parameters. The
 [complete Rust example](../crates/zirium/examples/typed_functions.rs) uses a
 tuple parameter and a tail call through a local block and value match.
 
 Python's report builders use reusable `ReportPattern` and `ReportMatchArm`
-owners. They accept the existing report inputs and run through `Document.query`:
+objects, which accept ordinary report inputs and run through `Document.query`:
 
 ```python
 from zirium.query import ReportExpr as E, ReportPattern as P, ReportMatchArm as Arm
@@ -825,31 +831,30 @@ query = report(E.value_match(E({"cost": 4}).lookup("cost"), [
 assert document.query(query) == {"kind": "small", "cost": 5}
 ```
 
-`P.tuple([...])`, `P.record({...}, ignore_rest=True)`, `P.literal(value)` and
+`P.tuple([...])`, `P.record({...}, ignore_rest=True)`, `P.literal(value)`, and
 `E.tuple([...])` cover the same structural forms as the text reader.
-`pattern.located(start, end)` retains source coordinates for diagnostics.
+`pattern.located(start, end)` attaches source coordinates for diagnostics, and
 `E.conditional(condition, selected, otherwise)` builds a conditional value.
-Patterns, arms and expressions refuse Python truth-value conversion. Queries
-can be reused against another current document; they retain no active budget.
-Python has no function-definition builder or textual-program entry point.
+Patterns, arms, and expressions refuse Python truth-value conversion. Queries
+can be reused against another document and retain no active budget. Python has
+no function-definition builder or textual-program entry point.
 
 The [language guide](query-language.md#destructuring-and-guarded-value-matches)
-describes exact shapes, scope and ordered guards. All branches receive static
-checks, while runtime evaluation visits only demanded values. Native capture
-enumeration and operation/SSA ownership keep their existing boundaries.
+describes exact shapes, scope, and ordered guards. All branches are checked
+statically, while runtime evaluation visits only demanded values. Native
+capture enumeration and operation/SSA ownership follow the same boundaries.
 
 ## Building typed functions in Rust
 
-Use Zirium's builders below to define and call typed functions while retaining
+Use these Rust builders to define and call typed functions while keeping
 checked MLIR operation handles. The
 [Zirql embedding guide](https://zayenz.se/zirql/guides/embedding-programs/)
-provides more detail on the shared value, pattern and function nodes.
+covers the shared value, pattern, and function nodes in more detail.
 
-`FunctionDefinition` uses shared `FunctionParameter`, `FunctionType` and value
-nodes. It constructs declarations directly; no generated source is parsed.
-Attach all definitions to the submitted `QueryExpr` with `with_functions`.
-Composition shares identical definitions and retains conflicting definitions
-for preflight to reject.
+`FunctionDefinition` uses shared `FunctionParameter`, `FunctionType`, and value
+nodes directly, without generating or parsing query text. Attach definitions to
+a `QueryExpr` with `with_functions`. Composition deduplicates identical
+definitions and keeps conflicting definitions for preflight to reject.
 
 ```rust
 use zirium::query::{
@@ -883,75 +888,76 @@ cargo run -p zirium --locked --example typed_functions
 ```
 
 It evaluates the same native tree as the CLI, then the accumulator, and prints
-`8` and `500500`. Evaluation and explicit JSON conversion use one budget.
+`8` and `500500`. Evaluation and explicit JSON conversion share one budget.
 
 `FunctionType::Native(FunctionNativeType::Operation)` and `SSAValue` describe
 checked document-owned IDs. `E::native(&query)` retains a typed query operand;
 `E::operation(id)` and `E::ssa_value(id)` supply explicit handles checked on
-function admission. `E::operation_sequence(ids)` preserves sequence shape,
+function admission; `E::operation_sequence(ids)` preserves sequence shape,
 including zero or one operation. `E::direct_children` and `E::cost_annotation`
-construct ordinary `Call` nodes using the same native definitions as the textual reader. `function_call::<T>`
-starts a typed native query through the existing `QueryResult` conversion;
-`report(E::call(...))` returns `ConstructedReport` for scalar/report values.
+construct ordinary `Call` nodes using the same native definitions as the
+textual reader. `function_call::<T>` starts a typed native query through
+`QueryResult` conversion, and `report(E::call(...))` returns
+`ConstructedReport` for scalar and report values.
 
-Functions never retain the document, caller bindings, result history or active
+Functions never retain the document, caller bindings, result history, or active
 budget. Zirql's `PreparedProgram` prepares the canonical lowered statements and
-all function bodies before execution. It advances parameter and binding scope,
-then runs entries against the request's current context. Relative native groups
-retain their native result shapes and enclosing effect allowance. Zirium retains
-MLIR kind admission, document ownership, reserved native names and emission.
-Native callback arguments
-retain a shared owner after a function frame returns. Passing or inspecting
-unchanged constructed data shares its immutable owner; constructing a new row
-or rendering output still pays for the produced data. External parameters keep
-their existing int/string/bool transport. Python keeps its existing query builders and native result conversion; there
-is no Python function builder API.
+all function bodies before execution, advances parameter and binding scope, and
+runs entries against the request's current context. Relative native groups keep
+their native result shapes and enclosing effect allowance, while Zirium owns
+MLIR kind admission, document ownership, reserved native names, and emission.
+Native callback arguments keep a shared owner after a function frame returns.
+Passing or inspecting unchanged constructed data shares its immutable owner,
+while constructing a new row or rendering output pays for the produced data.
+External parameters use `int`, `string`, and `bool` transport.
 
 ## Building native worklists in Rust
 
-`ReportExpr::loop_`, `break_` and `continue_` construct shared control nodes.
-`fold` and `scan` take items, initial state and a named step.
-`queue`, `typed_queue`, `pop_front`, `push_back_all`, `identity_set`, `is_in`
-and `insert` expose the same computational operations as the textual reader.
-Use `FunctionType::Queue(Box::new(element))` and
+`ReportExpr::loop_`, `break_`, and `continue_` construct shared control nodes;
+`fold` and `scan` take items, initial state, and a named step; `queue`,
+`typed_queue`, `pop_front`, `push_back_all`, `identity_set`, `is_in`, and
+`insert` expose the same computational operations as the textual reader. Use
+`FunctionType::Queue(Box::new(element))` and
 `FunctionType::IdentitySet(FunctionNativeType::Operation)` in signatures.
-`typed_queue` takes a `SignatureType` for an explicit empty element
-contract. All builders merge their operands' function and parameter metadata.
-The native convenience builders `direct_children`, `cost_annotation`,
-`same_operation` and `user_info` use `ReportExpr::call`; both arguments of
-`same_operation` contribute metadata and remain separate ordered arguments.
-See the [native signatures and limitations](query-language.md#typed-recursive-functions).
+`typed_queue` takes a `SignatureType` for an explicit empty element contract.
+All builders merge their operands' function and parameter metadata. The native
+convenience builders `direct_children`, `cost_annotation`, `same_operation`,
+and `user_info` use `ReportExpr::call`; both arguments of `same_operation`
+contribute metadata and stay separate ordered arguments. See
+[native signatures and limitations](query-language.md#typed-recursive-functions).
 
 The [complete typed reachability example](../crates/zirium/examples/typed_worklists.rs)
-constructs destructured native parameters, optional pop arms, a loop and explicit
-`user_info`/`same_operation` calls without generating query text:
+constructs destructured native parameters, optional pop arms, a loop, and
+explicit `user_info` and `same_operation` calls without generating query text:
 
 ```sh
 cargo run -p zirium --locked --example typed_worklists
 ```
 
-It prints the same zero-edge, reachable and disconnected results as the
+It prints the same zero-edge, reachable, and disconnected results as the
 [text program](../examples/cli/worklist-reachability.zirql).
-`evaluate_output_with_budget` retains native computational results. Supply a
-retained result with `ReportExpr::native_input(output)` for continued library
-use; handles and computational context are checked against the current document.
-Use one active budget for evaluation and explicit conversion. Ordinary native
-tuples and positional sequences can be converted to JSON. A queue or identity
-set anywhere inside a value produces a located conversion refusal.
+`evaluate_output_with_budget` retains native computational results; pass a
+retained result back with `ReportExpr::native_input(output)` for continued
+library use, where handles and computational context are checked against the
+current document. Use one active budget for evaluation and explicit conversion.
+Ordinary native tuples and positional sequences can be converted to JSON, while
+a queue or identity set anywhere inside a value produces a located conversion
+refusal.
 
-The shared runtime retains immutable queue/set roots and scan snapshots.
-Advancing a queue or inserting an identity preserves previously retained values.
-The host adapter supplies exact document owner/revision and checked object
-identity, plus complete direct SSA-user adjacency; it runs no second loop or
-worklist evaluator. Python keeps its existing query builder API.
+The shared runtime keeps immutable queue and set roots as well as scan
+snapshots, so advancing a queue or inserting an identity preserves previously
+retained values. The host adapter supplies exact document owner and revision,
+checked object identity, and complete direct SSA-user adjacency; it runs no
+second loop or worklist evaluator. Worklist builders are Rust-only.
 
 ## Match projected strings
 
-Rust `ReportExpr` and Python `ReportExpr` provide `contains`, `starts_with` and
-`ends_with`. Each method accepts another report expression; Python also accepts
-ordinary string arguments. Matching is exact and case-sensitive, empty searches
-match, and both operands must evaluate to strings. Unicode text is compared
-without normalization. Scans and failure diagnostics use the query budget.
+Rust `ReportExpr` and Python `ReportExpr` provide `contains`, `starts_with`,
+and `ends_with`. Each method accepts another report expression; Python also
+accepts ordinary string arguments. Matching is exact and case-sensitive, empty
+searches match, and both operands must evaluate to strings. Unicode text is
+compared without normalization. Scans and failure diagnostics draw from the
+query budget.
 
 ```rust
 use zirium::query::{ReportExpr as E, report};
@@ -966,25 +972,26 @@ result = document.query(report(label.starts_with("work")))
 ```
 
 Select exactly one function before using `one()`. Use `ReportGenerator` to
-filter several projected names; the [string-matching example](../examples/cli/string-matching.zirql)
-shows the equivalent text program and Unicode controls. Domain name extraction
-continues to use native projections such as `attr("sym_name")` and `names`.
+filter several projected names; the
+[string-matching example](../examples/cli/string-matching.zirql) shows the
+equivalent text program and Unicode controls. Domain name extraction uses
+native projections such as `attr("sym_name")` and `names`.
 
 ## Declaration metadata in the Rust adapter
 
-The adapter uses Zirql's budgeted declaration copying and structural
-native inspection. Copies retain empty sequence element contracts and field
-order; Zirium stores the copied declaration in `Arc` and retains native owner
-checks. Shared scalar type-fact admission checks primitive arguments and
-predicates. A declared scalar can supply an incomplete actual fact during
-preparation; bare unknown facts remain a refusal. Runtime values still pass
-the existing native or constructed admission checks.
+The adapter uses Zirql's budgeted declaration copying and structural native
+inspection. Copies preserve empty sequence element contracts and field order;
+Zirium stores the copied declaration in `Arc` and enforces native owner checks.
+Shared scalar type-fact admission checks primitive arguments and predicates. A
+declared scalar can supply an incomplete actual fact during preparation, while
+bare unknown facts are refused. Runtime values pass the standard native or
+constructed admission checks.
 
 Count and index arguments use Zirql's located nonnegative integer conversion,
-including platform overflow refusal, with Zirium's argument diagnostics.
-MLIR kind conversion, native handles, source coordinates and domain admission
-remain in Zirium. These are Rust adapter APIs,
-not additional Rust/Python query syntax. See [the shared API contract](https://zayenz.se/zirql/guides/host-integration/#declaration-metadata-and-scalar-arguments).
+including platform overflow refusal, with Zirium's argument diagnostics. MLIR
+kind conversion, native handles, source coordinates, and domain admission stay
+in Zirium. These are Rust adapter APIs rather than query syntax; see
+[the shared API contract](https://zayenz.se/zirql/guides/host-integration/#declaration-metadata-and-scalar-arguments).
 
 ## Markdown reports
 
@@ -1006,15 +1013,15 @@ query.evaluate(&mut document, DialectRegistry::baseline(), |_, value| {
 `document` is the lowered MLIR document described above. Commit the collected
 bytes only after `evaluate` succeeds, so a later error discards the whole report.
 The [CLI recipe](query-language.md#markdown-reports) uses the same capture rows.
-Zirql owns [table layout, escaping and budgets](https://zayenz.se/zirql/guides/library-rendering/#render_report_markdown);
-Zirium retains operation descriptors, source output and emitter policies.
+Zirql owns [table layout, escaping, and budgets](https://zayenz.se/zirql/guides/library-rendering/#render_report_markdown);
+Zirium owns operation descriptors, source output, and emitter policies.
 
 ## Explicit scalar conversion builders
 
-Rust `ReportExpr` and Python `ReportExpr` expose `parse_int()`, `parse_float()` and
-`to_string()`. Each forwards to the common unary evaluator; the host supplies no
-conversion implementation. For example, Python can build a label from an explicit
-native count projection:
+Rust `ReportExpr` and Python `ReportExpr` expose `parse_int()`, `parse_float()`,
+and `to_string()`. Each forwards to the common unary evaluator; the host
+supplies no conversion implementation. For example, Python can build a label
+from an explicit native count projection:
 
 ```python
 from zirium.query import ReportExpr as E, ops, report
@@ -1029,27 +1036,28 @@ result = document.query(query)
 
 In Rust, the corresponding scalar builders are
 `ReportExpr::from(ops().count()).to_string()`,
-`ReportExpr::string("002").parse_int()` and
+`ReportExpr::string("002").parse_int()`, and
 `ReportExpr::string("1.25e1").parse_float()`. See the
 [shared contract](https://zayenz.se/zirql/guides/library-strings/#parse_int) and
 [textual report recipe](query-language.md#explicit-scalar-conversions).
 
 ## Collection report builders
 
-Rust `ReportExpr` exposes `filter(pattern, body)`,
-`count()`, `length()`, `unique()`, `tally()`, `head(count)`, `tail(count)`,
-`reverse()` and `check(operand, message)`. Bounds and optional check operands/messages are report
-expressions; use `None` for omitted Rust check arguments. These methods build the
-same prepared value nodes as text and merge parameter/function metadata. Arrays,
-sets and dictionaries retain their kind, order and declared empty schemas.
-Dictionary predicates receive values, and keys stay attached to retained entries.
-Native `OpQuery` operations retain their existing document ownership and subjects.
+Rust `ReportExpr` exposes `filter(pattern, body)`, `count()`, `length()`,
+`unique()`, `tally()`, `head(count)`, `tail(count)`, `reverse()`, and
+`check(operand, message)`. Bounds and optional check operands or messages are
+report expressions; pass `None` for omitted Rust check arguments. These methods
+build the same prepared value nodes as text and merge parameter and function
+metadata. Arrays, sets, and dictionaries keep their kind, order, and declared
+empty schemas. Dictionary predicates receive values, with keys kept attached to
+retained entries. Native `OpQuery` operations keep their document ownership and
+subjects.
 
-`unique()` retains the first occurrence of each identity. `tally()` returns a
-dictionary of counts whose keys follow first-occurrence order. Constructed values use
-structural identity; native leaves retain document ownership and identity. Both
-methods retain parameter and function declarations, so their results can be used
-with other report methods.
+`unique()` keeps the first occurrence of each identity, and `tally()` returns a
+dictionary of counts whose keys follow first-occurrence order. Constructed
+values use structural identity, while native leaves keep document ownership and
+identity. Both methods preserve parameter and function declarations so their
+results compose with other report methods.
 
 Python mirrors the same operations:
 
@@ -1068,7 +1076,7 @@ assert document.query(report(E({"a": 1, "b": 3}).filter(P.name("v"), E.name("v")
 ```
 
 `count` and `length` return cardinality, including dictionary entries and present
-keyed cells. Other selection operations require explicit positional/entry
+keyed cells. Other selection operations require explicit positional or entry
 conversion of keyed arrays. Tuple and string values are refused. Runtime checks
-and native Unknown/completeness rules follow the
+and native `Unknown`/completeness rules follow the
 [shared collection reference](https://zayenz.se/zirql/guides/library-pipelines/#filter).

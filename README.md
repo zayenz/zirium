@@ -122,12 +122,12 @@ functions | map_by(attr("sym_name"), children | subtree | names | tally) | json
 Add `reachable |` before `names` to include supported referenced bodies,
 counting each reachable operation once.
 
-Scalar expressions, collections and pure functions use
-[Zirql](https://zayenz.se/zirql/guides/language-reference/). Zirium supplies
-MLIR operations, SSA traversal, dialect rules and edit safety. The local
+Scalar expressions, collections, and pure functions come from
+[Zirql](https://zayenz.se/zirql/guides/language-reference/); Zirium supplies
+MLIR operations, SSA traversal, dialect rules, and edit safety. The local
 [calculated-value guide](https://zayenz.se/zirium/guides/query-language/#calculate-with-shared-values)
-explains the value syntax with runnable Zirium examples; the Zirql reference
-provides further detail on the shared language.
+covers value syntax with runnable Zirium examples, and the Zirql reference
+documents the shared language in full.
 
 The [query language reference](https://zayenz.se/zirium/guides/query-language/)
 lists every predicate and pipeline stage. The
